@@ -23,6 +23,7 @@
 - [桶日志](#桶日志)
 - [审计日志](#审计日志)
 - [任务系统](#任务系统)
+- [数据中心（DC）感知](#数据中心dc感知)
 - [快速开始](#快速开始)
 - [技术支持](#技术支持)
 - [许可证](#许可证)
@@ -54,6 +55,7 @@ StoreFS是一个基于Go语言实现的分布式S3兼容存储系统，采用gos
 - **IAM（身份与访问管理）**：与 AWS IAM 兼容的身份管理 —— 用户、组、策略、角色（含信任策略）、OIDC 身份提供方与账户，支持细粒度 `iam:` action 门控与基于身份策略的 S3 授权。详见 [IAM 文档](docs/iam_cn.md)。
 - **STS（安全令牌服务）**：与 AWS STS 兼容的短时临时凭证签发，通过 `AssumeRole`、`GetSessionToken`、`GetCallerIdentity` 与 `AssumeRoleWithWebIdentity`（OIDC Web 身份联邦）实现，支持会话策略。详见 [STS 文档](docs/sts_cn.md)。
 - **桶日志（Bucket Logging）**：与 S3 兼容的服务器访问日志，将请求记录攒批并作为对象投递到指定日志桶（单桶 `?logging` 或全局开关），支持 Standard（26 字段）与 Journal 两种日志格式、SimplePrefix/PartitionedPrefix 对象 key 与 best-effort 投递。详见 [桶日志文档](docs/bucketlogging_cn.md)。
+- **DC（数据中心）感知**：为每个节点分配数据中心（`dc`）和机架标签；存储策略可约束副本/EC 分片跨 DC 放置。支持按 DC 的 rebalance、decommission DC 安全校验、以启动配置为准的拓扑（节点 DC/Rack 来自其启动 config）以及按 DC 查询平衡度。详见 [DC 文档](docs/dc_cn.md)。
 
 ### 核心概念
 
@@ -97,6 +99,8 @@ StoreFS是一个基于Go语言实现的分布式S3兼容存储系统，采用gos
 
 - **桶日志（Bucket Logging）**：与 S3 兼容的服务器访问日志。请求记录被攒批并作为日志对象投递到日志桶，投递目标按单桶 `?logging` 或全局集群开关解析。投递为 best-effort，绝不阻塞原始请求。详见 [桶日志文档](docs/bucketlogging_cn.md)。
 
+- **数据中心（DC）**：节点级拓扑标签（`dc` 和 `rack`，默认均为 `none`），用于标识节点所在的物理位置。存储策略可约束数据放置——不限制（`[]`）、单 DC 或多 DC——使副本/EC 分片优先跨 DC、再跨机架、最后跨节点分布。支持按 DC 的 rebalance、decommission 时的 DC 安全校验、以启动配置为准的拓扑变更（编辑启动 config 并重启）以及按 DC 查询平衡度。详见 [DC 文档](docs/dc_cn.md)。
+
 ### 集群架构
 
 StoreFS集群由多个节点组成，节点之间通过gossip协议进行通信，同时使用基于 Raft 的 leader 选举层来协调集群级别的单例服务（审计日志分区清理、生命周期扫描器）：
@@ -107,6 +111,7 @@ StoreFS集群由多个节点组成，节点之间通过gossip协议进行通信�
 - **数据分布**：对象数据会根据策略分布到多个节点上
 - **容错机制**：节点故障时，数据会自动恢复
 - **负载均衡**：请求会自动分发到可用节点
+- **DC/机架拓扑**：节点带有 `dc` 和 `rack` 标签，策略可约束副本和 EC 分片跨数据中心的放置
 
 ![](docs/pics/arch_cn.jpg)
 
@@ -656,6 +661,23 @@ StoreFS 提供了任务系统用于在集群上执行后台管理操作，例如
 ### 文档
 
 详细信息请参考：[任务系统文档](docs/task_cn.md)
+
+## 数据中心（DC）感知
+
+StoreFS 支持 **数据中心（DC）感知**能力，可以将数据副本和纠删码分片放置在不同的物理位置，提高对机房级或机架级故障的容错能力。每个节点可以分配 `dc` 和 `rack` 标签；存储策略可以约束数据的放置范围。
+
+### 主要特性
+
+- **策略 DC 约束**：策略可以指定数据允许存放的 DC 列表（`[]`=不限，`["dc1"]`=单 DC，`["dc1","dc2"]`=多 DC）。冗余校验确保允许的 DC 内有足够的节点数。
+- **三级放置算法**：确定性分配 —— DC 均分（均匀分配 + 余数偏移）→ Rack 选择（基于哈希）→ 节点选择（哈希环遍历）。
+- **Rebalance DC 作用域**：rebalance 任务接受可选的 `dc` 参数，将执行范围限定在单个 DC 内（源和目标都在该 DC 内）。
+- **Decommission DC 安全校验**：decommission 前校验每个策略允许 DC 内的剩余节点数是否仍满足冗余要求。
+- **以启动配置为准的拓扑**：节点 DC/Rack 来自其启动 config；编辑并重启节点即可变更。
+- **按 DC 查询平衡度**：`/api/balance?dc=X` 可按 DC 查看集群平衡度。
+
+### 文档
+
+详细信息请参考：[DC 文档](docs/dc_cn.md)
 
 ## 快速开始
 

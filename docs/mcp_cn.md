@@ -202,6 +202,7 @@ MCP 服务器提供 **90+ 工具**，分为十二个功能组：
 | `storefs_list_node_status` | 查看所有节点的状态（污点/decommission/removed） |
 | `storefs_update_node_status` | 更新节点状态：`active`/`taint`/`decommission`/`removed`（仅 super_admin） |
 | `storefs_delete_node_status` | Forget 节点 — 删除其状态记录，使其可作为新成员重新加入（仅 super_admin；只允许删除 `removed` 状态的节点） |
+| `storefs_get_topology` | 查看各节点的 DC/Rack 拓扑（DC/Rack 以 DB node_status 为权威，源自各节点启动配置） |
 | `storefs_get_cluster_balance` | 获取集群均衡快照（基准用量、最大偏差、参与磁盘数、是否需要再平衡） |
 
 ### 2. 用户与分组管理工具

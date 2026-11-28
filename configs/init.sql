@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS policies
     replicas      INT,
     data_shards   INT,
     parity_shards INT,
+    dc            VARCHAR(256) NOT NULL DEFAULT '[]' COMMENT 'JSON array of allowed data centers ([] = unrestricted legacy)',
     created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     INDEX index_policies_name (name)
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS users
     path                 VARCHAR(512) NOT NULL DEFAULT '/' COMMENT 'IAM user path (ARN component)',
     account_id           VARCHAR(64)  NOT NULL DEFAULT '000000000000' COMMENT 'IAM account id; DEFAULT = default account literal value',
     is_account_root      TINYINT      NOT NULL DEFAULT '0' COMMENT 'IAM account root marker (never inferred from super_admin)',
+    account_root_id      BIGINT       NOT NULL DEFAULT '0',
     identity_type        VARCHAR(16)  NOT NULL DEFAULT 'legacy' COMMENT 'identity kind: legacy (StoreFS admin/user) | iam (AWS IAM principal)',
     created_at           DATETIME              DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
     PRIMARY KEY (id),
@@ -246,11 +248,14 @@ CREATE TABLE IF NOT EXISTS part_fragments
 
 CREATE TABLE IF NOT EXISTS node_status
 (
-    node_name      VARCHAR(128) NOT NULL COMMENT 'node name',
-    status         VARCHAR(32)  NOT NULL DEFAULT 'active' COMMENT 'status: active/taint/decommission/removed',
-    operator       BIGINT       NOT NULL COMMENT 'operator id',
-    last_update_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
-    version        BIGINT       NOT NULL DEFAULT 1 COMMENT 'monotonic status version (incremented by Start/Complete/PUT active)',
+    node_name                VARCHAR(128) NOT NULL COMMENT 'node name',
+    status                   VARCHAR(32)  NOT NULL DEFAULT 'active' COMMENT 'status: active/taint/decommission/removed',
+    operator                 BIGINT       NOT NULL COMMENT 'operator id',
+    last_update_at           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
+    version                  BIGINT       NOT NULL DEFAULT 1 COMMENT 'monotonic status version (incremented by Start/Complete/PUT active)',
+    dc                       VARCHAR(32)  NOT NULL DEFAULT 'none' COMMENT 'data center (none = unset default)',
+    rack                     VARCHAR(32)  NOT NULL DEFAULT 'none' COMMENT 'rack (none = unset default)',
+    topology_updated_at      DATETIME     NULL COMMENT 'last DC/Rack actual change time',
     PRIMARY KEY (node_name)
 );
 

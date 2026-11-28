@@ -24,6 +24,7 @@
 - [Bucket Logging](#bucket-logging)
 - [Audit Log](#audit-log)
 - [Task System](#task-system)
+- [Data Center (DC) Awareness](#data-center-dc-awareness)
 - [Quick Start](#quick-start)
 - [Technical Support](#technical-support)
 - [License](#license)
@@ -55,6 +56,7 @@ This project uses Claude Code to automatically generate all codes and documentat
 - **IAM (Identity and Access Management)**: AWS-IAM-compatible identity management — users, groups, policies, roles (with trust policies), OIDC identity providers, and accounts — with fine-grained `iam:` action gating and identity-policy-driven S3 authorization. See [IAM Documentation](docs/iam.md).
 - **STS (Security Token Service)**: AWS-STS-compatible issuance of short-lived temporary credentials via `AssumeRole`, `GetSessionToken`, `GetCallerIdentity`, and `AssumeRoleWithWebIdentity` (OIDC web identity federation), including session policies. See [STS Documentation](docs/sts.md).
 - **Bucket Logging**: S3-compatible server access logging that batches request records and delivers them as objects into a designated logging bucket (per-bucket `?logging` or a global switch), with Standard (26-field) and Journal log formats, SimplePrefix/PartitionedPrefix object keys, and best-effort delivery. See [Bucket Logging Documentation](docs/bucketlogging.md).
+- **DC Awareness**: Assign each node a data center (`dc`) and rack label; storage policies constrain where replicas/EC shards are placed across DCs. Supports per-DC rebalance, decommission DC-safety checks, config-driven topology (each node's DC/Rack comes from its startup config), and per-DC balance queries. See [DC Documentation](docs/dc.md).
 
 ### Core Concepts
 
@@ -100,6 +102,8 @@ This project uses Claude Code to automatically generate all codes and documentat
 
 - **Task**: A background administrative operation that runs on a target node for long-running maintenance activities. Tasks follow a lifecycle of Pending → Running → Completed / Failed / Cancelled. Supported task types include `repair` (scans and repairs corrupted file fragments), `replacedisk` (migrates data from an old disk to a new disk), `rebalance` (rebalances cluster disk usage, runs on the leader), and `decommission` (migrates all data off a node).
 
+- **Data Center (DC)**: A node-level topology label (`dc` and `rack`, both default to `none`) that records where a node physically lives. Storage policies can constrain placement — unrestricted (`[]`), single-DC, or multi-DC — so replicas and EC shards are spread across DCs first, then racks, then nodes. Enables per-DC rebalance, DC-safety checks on decommission, config-driven topology changes (edit the startup config and restart), and per-DC balance queries. See [DC Documentation](docs/dc.md).
+
 ### Cluster Architecture
 
 A StoreFS cluster consists of multiple nodes that communicate through the gossip protocol, with a Raft-based leader election layer for coordinating cluster-wide singleton services (audit log partition cleanup, lifecycle scanner):
@@ -110,6 +114,7 @@ A StoreFS cluster consists of multiple nodes that communicate through the gossip
 - **Data Distribution**: Object data is distributed to multiple nodes according to policies
 - **Fault Tolerance**: Data automatically recovers when nodes fail
 - **Load Balancing**: Requests are automatically distributed to available nodes
+- **DC/Rack Topology**: Nodes are labeled with `dc` and `rack`; policies constrain replica and EC shard placement across data centers
 
 ![](docs/pics/arch.jpg)
 
@@ -655,6 +660,23 @@ StoreFS provides a task system for long-running administrative operations on the
 ### Documentation
 
 For detailed information, please refer to: [Task System Documentation](docs/task.md)
+
+## Data Center (DC) Awareness
+
+StoreFS supports **Data Center (DC) awareness** to place data replicas and EC shards across different physical locations, improving fault tolerance against rack- or DC-level failures. Each node is assigned a `dc` and `rack` label; storage policies constrain where data may be placed.
+
+### Key Features
+
+- **Policy DC Constraint**: Policies can specify which DCs their data resides in (`[]`=unrestricted, `["dc1"]`=single-DC, `["dc1","dc2"]`=multi-DC). Redundancy validation ensures enough nodes exist in allowed DCs.
+- **Three-Level Placement**: Deterministic allocation — DC distribution (even split + remainder) → Rack selection (hash-based) → Node selection (hash ring walk).
+- **Rebalance DC Scope**: Rebalance tasks accept an optional `dc` parameter to limit execution within a single DC (source and target both in that DC).
+- **Decommission DC Safety**: Before decommissioning, validates remaining nodes in each policy's allowed DCs still meet redundancy requirements.
+- **Config-Driven Topology**: Each node's DC/Rack comes from its startup config; edit and restart the node to change it.
+- **Per-DC Balance Queries**: `/api/balance?dc=X` to check balance per DC.
+
+### Documentation
+
+For detailed information, please refer to: [DC Documentation](docs/dc.md)
 
 ## Quick Start
 

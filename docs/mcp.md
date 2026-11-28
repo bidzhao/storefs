@@ -202,6 +202,7 @@ The MCP server exposes **90+ tools** organized into twelve groups:
 | `storefs_list_node_status` | List all node statuses (taint/decommission/removed) |
 | `storefs_update_node_status` | Update a node's status: `active`/`taint`/`decommission`/`removed` (super_admin only) |
 | `storefs_delete_node_status` | Forget a node — delete its status record so it can rejoin as a fresh member (super_admin only; only `removed` nodes can be forgotten) |
+| `storefs_get_topology` | Show each node's DC/Rack topology (DB `node_status` is authoritative, sourced from each node's startup config) |
 | `storefs_get_cluster_balance` | Get the cluster balance snapshot (reference usage, max deviation, eligible disks, rebalance-needed flag) |
 
 ### 2. User & Group Management Tools
