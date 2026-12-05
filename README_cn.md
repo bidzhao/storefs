@@ -138,6 +138,9 @@ cluster:
     port: 7946                 # 复用端口。admin rest api，admin web console, 以及节点通信端口（gossip协议）都使用这个端口
     raftport: 17946            # raft端口，用于leader选举
     internal_port: 27946       # 节点间文件操作的内部端口
+    internal_io_buffer_size: 65536      # 内部传输 I/O 缓冲区大小（字节，4KB..4MB，默认 64KB）
+    internal_conn_pool_size: 16         # 每个对端节点保留的最大空闲连接数；-1 禁用连接池（上限 1024）
+    internal_conn_idle_timeout: 60s     # 空闲连接最大可复用年龄（惰性过期，须 < 10m）
     disks:                     # 节点的磁盘配置
       - path: /path/to/disk1   # 磁盘路径
         weight: 1              # 磁盘权重，用于数据分布策略
@@ -151,6 +154,12 @@ cluster:
     - 127.0.0.1:7947
     - 127.0.0.1:7948
 ```
+
+> **内部传输调优参数（均为可选，缺省即用默认值）**：
+> - `internal_io_buffer_size` — 内部 FileClient/FileServer 传输缓冲区（4KB–4MB，默认 64KB）。调大可减少 2MB 分片的系统调用次数，但会提高每连接内存。
+> - `internal_conn_pool_size` — 每个对端节点保留的**最大空闲**内部连接数（默认 16；`-1` 禁用连接池、每请求拨号/关闭；上限 1024）。它不是并发上限。
+> - `internal_conn_idle_timeout` — 空闲连接最大可复用年龄（默认 60s；须 < 10m）。采用**惰性过期**：过期连接只在下次被借出时才关闭，若长时间无请求，连接最长可保留到服务端 10 分钟的单请求截止时间。
+> 这三项在 FileClient 创建时读取一次；运行中修改需重建 client（重启 / 节点重新加入）才能生效。
 
 > **重要 — 种子节点启动顺序**：`seeds` 列表中的节点必须**最先**启动，其它不在 `seeds` 中的节点才能加入集群。启动时每个节点会联系 `seeds` 中的地址加入集群；若没有任何种子节点在线，非种子节点加入会失败（静默失败、不重试），无法成为集群成员。请务必先启动种子节点，再启动其余节点。
 
@@ -167,8 +176,15 @@ tiup playground
 # TiDB 默认监听 MySQL 协议端口 4000；确认其就绪
 mysql -h 127.0.0.1 -P 4000 -uroot -e "SELECT 1"
 
-# 初始化元数据（创建 StoreFS 期望的数据库/表结构）
-mysql -h 127.0.0.1 -P 4000 -uroot < /init.sql
+# 初始化元数据。发布包把 SQL 文件放在 configs/ 目录：
+#   init.sql    核心表（bucket/对象/分片/IAM 等）+ 创建 mydb + 初始管理员
+#               （admin / admin123，AK/SK 为 admin-ak / admin-sk）
+#   catalog.sql 目录搜索表（使用搜索/catalog 功能时需要）
+#   iceberg.sql Iceberg 湖仓目录表（使用湖仓功能时需要）
+# 所有语句幂等（CREATE TABLE IF NOT EXISTS），可重复执行。
+mysql -h 127.0.0.1 -P 4000 -uroot < configs/init.sql
+mysql -h 127.0.0.1 -P 4000 -uroot < configs/catalog.sql
+mysql -h 127.0.0.1 -P 4000 -uroot < configs/iceberg.sql
 ```
 
 #### 步骤2：准备配置文件
@@ -485,6 +501,12 @@ StoreFS 提供了基于 Prometheus + Grafana + Alertmanager 的完整监控与�
 ### 文档
 
 详细信息请参考：[监控指南](docs/metrics_cn.md)
+
+## TiDB 元数据部署
+
+StoreFS 的元数据（桶、对象、分片、IAM、任务、审计日志）全部存放在 TiDB 中，因此 TiDB 位于每个 S3 请求的关键路径上。生产环境建议至少部署 3 个 PD 与 3 个 TiKV 成员，并让每个 StoreFS 节点连接自己所属 DC 的 TiDB server；多 DC 的 DDL 改造（放置策略、热点表 HASH 分区、预建审计分区）必须在**首次启动之前**完成。
+
+生产架构、分步部署与多 DC DDL 指南详见 [TiDB 生产部署](docs/tidb_cn.md)。
 
 ## MCP for AI Agent
 

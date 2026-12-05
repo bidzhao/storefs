@@ -199,9 +199,11 @@ MCP 服务器提供 **90+ 工具**，分为十二个功能组：
 | `storefs_cluster_status` | 列出所有节点、磁盘、使用情况及污点状态 |
 | `storefs_node_metrics` | 获取 Prometheus 指标（可选过滤） |
 | `storefs_change_password` | 修改当前用户的密码 |
+| `storefs_node_config_snapshot` | 查看节点启动时的 `config.yaml` 快照（进程启动时捕获，之后不再读取磁盘；凭据已脱敏）。仅 super_admin；可查询任意在线节点（跨节点自动代理） |
 | `storefs_list_node_status` | 查看所有节点的状态（污点/decommission/removed） |
 | `storefs_update_node_status` | 更新节点状态：`active`/`taint`/`decommission`/`removed`（仅 super_admin） |
 | `storefs_delete_node_status` | Forget 节点 — 删除其状态记录，使其可作为新成员重新加入（仅 super_admin；只允许删除 `removed` 状态的节点） |
+| `storefs_clear_node_cache` | 清理选中节点的配置缓存（仅 super_admin）；`nodes` 省略=全部在线节点；`types` 为 用户/策略/桶/组/通知/all 的子集（默认 `all`） |
 | `storefs_get_topology` | 查看各节点的 DC/Rack 拓扑（DC/Rack 以 DB node_status 为权威，源自各节点启动配置） |
 | `storefs_get_cluster_balance` | 获取集群均衡快照（基准用量、最大偏差、参与磁盘数、是否需要再平衡） |
 
@@ -220,24 +222,26 @@ MCP 服务器提供 **90+ 工具**，分为十二个功能组：
 | `storefs_disable_user_mfa` | 停用用户 MFA（关闭双重验证并删除备份码） |
 | `storefs_list_groups` | 查询所有分组 |
 | `storefs_get_group` | 获取分组详情 |
-| `storefs_create_group` | 创建新分组 |
-| `storefs_update_group` | 更新分组名称或默认策略 |
-| `storefs_delete_group` | 删除分组（需要 super_admin 权限） |
+| `storefs_create_group` | 创建新分组（默认策略须为调用者可见的策略） |
+| `storefs_update_group` | 更新分组名称或默认策略（默认策略须为调用者可见的策略） |
+| `storefs_delete_group` | 删除分组（需要 super_admin 权限；若仍有策略归属该组返回 409） |
 
 ### 3. 存储策略管理工具
 
 | 工具 | 说明 |
 |------|------|
-| `storefs_list_policies` | 列出所有存储策略（副本/纠删码） |
+| `storefs_list_policies` | 列出存储策略（super_admin 全部；其余全局+本组），支持 `search` 与 `groupId` 过滤 |
 | `storefs_get_policy` | 获取策略详情 |
-| `storefs_create_policy` | 创建存储策略 |
-| `storefs_update_policy` | 修改现有策略 |
+| `storefs_create_policy` | 创建存储策略（group_admin → 本组；super_admin → 全局或任意组） |
+| `storefs_update_policy` | 修改现有策略（可选迁移到其它组） |
 | `storefs_delete_policy` | 删除策略 |
 
 支持两种策略类型：
 
 - **副本（Replicas）**：简单复制 — 配置副本数量（如 3 副本）。
 - **纠删码（Erasure Code / EC）**：将数据分为数据片和校验片，存储效率更高（如 4+2）。
+
+**归属组**：策略可归属于某个组（`groupId` 为字符串；`"0"` 表示全局策略，所有用户可用）。策略名在组内唯一。group_admin 只能管理本组策略（全局策略只读）；super_admin 可管理全部。被活跃桶引用或作为其它组默认策略的策略不可改组（返回 `409`）。
 
 ### 4. 桶管理工具
 

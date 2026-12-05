@@ -241,7 +241,18 @@ Labels: `interface` (e.g., `eth0`, `lo`)
 | `storefs_abort_multipart_start_total` | Counter | Total number of AbortMultipartUpload requests started |
 | `storefs_abort_multipart_complete_total` | Counter | Total number of AbortMultipartUpload requests completed |
 
-### 3.10 Go Runtime Metrics
+### 3.10 Internal I/O Buffer Metrics (cumulative counters)
+
+Instrumentation for the internal transfer I/O buffer pool (`node.internal_io_buffer_size`). `sync.Pool` gives no retention guarantee, so a rising miss/alloc ratio is the signal to watch for memory amplification under high concurrency.
+
+| Metric Name | Type | Description |
+|-------------|------|-------------|
+| `storefs_iobuf_get_bytes_total` | Counter | Total bytes of internal I/O buffers handed out |
+| `storefs_iobuf_put_bytes_total` | Counter | Total bytes of internal I/O buffers returned to pools |
+| `storefs_iobuf_alloc_bytes_total` | Counter | Total bytes freshly allocated on buffer-pool misses |
+| `storefs_iobuf_pool_miss_total` | Counter | Total number of internal I/O buffer pool misses |
+
+### 3.11 Go Runtime Metrics
 
 | Metric Name | Type | Description |
 |-------------|------|-------------|
@@ -251,7 +262,7 @@ Labels: `interface` (e.g., `eth0`, `lo`)
 | `go_memory_gc_pause_duration` | Gauge | Total GC pause duration in seconds |
 | `go_memory_used` | Gauge | Number of heap bytes allocated and still in use |
 
-### 3.11 Hot Bucket Metrics (per node, trailing 2 minutes)
+### 3.12 Hot Bucket Metrics (per node, trailing 2 minutes)
 
 These are locally computed per node using a sliding window (2-minute window with 5-second slot granularity). The top 100 buckets are exported.
 

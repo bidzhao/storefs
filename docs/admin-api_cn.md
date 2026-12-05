@@ -556,8 +556,12 @@ Authorization: Bearer <token>
 **请求参数**：
 - `page`（可选）：页码，默认 1
 - `pageSize`（可选）：每页数量，默认 20，最大 100
-- `sortBy`（可选）：排序字段，默认 `created_at`
+- `sortBy`（可选）：排序字段，默认 `created_at`（也支持 `group_id`）
 - `sortOrder`（可选）：排序顺序，`asc` 或 `desc`，默认 `desc`
+- `search`（可选）：按名称子串过滤
+- `groupId`（可选，仅 super_admin）：过滤到单个组（`0` = 仅全局）
+
+**可见性**：super_admin 可见全部策略；group_admin 与普通用户仅可见全局策略（`groupId: "0"`）和本组策略。
 
 **请求头**：
 ```http
@@ -575,6 +579,8 @@ Authorization: Bearer <token>
       "replicas": 2,
       "dataShards": 0,
       "parityShards": 0,
+      "dc": [],
+      "groupId": "0",
       "createdAt": "2023-01-01 12:00:00"
     }
   ],
@@ -584,9 +590,13 @@ Authorization: Bearer <token>
 }
 ```
 
+**归属组字段**：`groupId` 为字符串（避免 JS 大数精度丢失），`"0"` 表示全局策略；`groupId != "0"` 时返回 `groupName`。策略名在组内唯一。
+
 #### 3.2 获取策略详情（Get Policy）
 
 **URL**：`GET /api/policies/:id`
+
+同样受可见性约束：不可见组的策略返回 `404`。
 
 **请求头**：
 ```http
@@ -602,6 +612,7 @@ Authorization: Bearer <token>
   "replicas": 2,
   "dataShards": 0,
   "parityShards": 0,
+  "groupId": "0",
   "createdAt": "2023-01-01 12:00:00"
 }
 ```
@@ -622,7 +633,8 @@ Authorization: Bearer <token>
   "type": "ec",
   "replicas": 0,
   "dataShards": 4,
-  "parityShards": 2
+  "parityShards": 2,
+  "groupId": "0"
 }
 ```
 
@@ -635,6 +647,8 @@ Authorization: Bearer <token>
   "replicas": 0,
   "dataShards": 4,
   "parityShards": 2,
+  "dc": [],
+  "groupId": "0",
   "createdAt": "2023-01-02 10:00:00"
 }
 ```
@@ -642,6 +656,12 @@ Authorization: Bearer <token>
 **策略类型说明**：
 - `replicas`：副本策略，需要设置 `replicas` 参数
 - `ec`：纠删码策略，需要设置 `dataShards` 和 `parityShards` 参数
+
+**归属组说明**：
+- `groupId`（可选）：归属组。省略/空表示按调用者默认范围——group_admin 为本组，super_admin 为全局（`"0"`）。
+- group_admin 只能在本组创建策略；super_admin 可指定全局（`"0"`）或任意组。
+- 策略名在组内唯一，不同组可重名。
+- 普通用户不能创建策略（`403`）。
 
 #### 3.4 更新策略（Update Policy）
 
@@ -659,7 +679,8 @@ Authorization: Bearer <token>
   "type": "replicas",
   "replicas": 3,
   "dataShards": 0,
-  "parityShards": 0
+  "parityShards": 0,
+  "groupId": "0"
 }
 ```
 
@@ -672,9 +693,15 @@ Authorization: Bearer <token>
   "replicas": 3,
   "dataShards": 0,
   "parityShards": 0,
+  "dc": [],
+  "groupId": "0",
   "createdAt": "2023-01-02 10:00:00"
 }
 ```
+
+**权限与改组**：
+- group_admin 仅能修改本组策略（全局策略只读，`403`）；super_admin 可修改任意策略。
+- `groupId`（可选）：省略表示保持原组。super_admin 改组时，若该策略仍被活跃桶引用，或仍被其它组用作默认策略，返回 `409`，需先解除引用。
 
 #### 3.5 删除策略（Delete Policy）
 
@@ -817,6 +844,8 @@ Authorization: Bearer <token>
   "createdAt": "2023-01-02 10:00:00"
 }
 ```
+
+**策略可见性**：`policyId`（以及省略时按 owner 组默认策略解析出的策略）必须是调用者可见的策略——全局策略或本组策略，否则返回 `403`。
 
 #### 4.4 更新桶（Update Bucket）
 
@@ -1040,11 +1069,126 @@ Content-Type: application/json
 
 详细文档请参考：[通知文档](notification_cn.md)
 
-#### 4.9 桶策略管理（Bucket Policy Management）
+#### 4.9 桶生命周期管理（Bucket Lifecycle Management）
+
+##### 4.9.1 获取桶生命周期规则
+
+**URL**：`GET /api/buckets/:id-or-name/lifecycle`
+
+**所需权限**：对该桶有 `READ` 或 `FULL_CONTROL` 权限
+
+**请求头**：
+```http
+Authorization: Bearer <token>
+```
+
+**响应**：
+```json
+{
+  "rules": [
+    {
+      "id": "2087104432666841088",
+      "bucket_id": "2087104436177473536",
+      "rule_id": "ExpireLogs",
+      "status": "Enabled",
+      "filter_prefix": "logs/",
+      "expiration_days": 30
+    }
+  ]
+}
+```
+
+##### 4.9.2 设置桶生命周期规则
+
+**URL**：`PUT /api/buckets/:id-or-name/lifecycle`
+
+**所需权限**：对该桶有 `WRITE` 或 `FULL_CONTROL` 权限
+
+**请求头**：
+```http
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**请求体**：
+```json
+{
+  "rules": [
+    {
+      "rule_id": "ExpireLogs",
+      "status": "Enabled",
+      "filter_prefix": "logs/",
+      "expiration_days": 30
+    }
+  ]
+}
+```
+
+**响应**：`{"status": "ok"}`
+
+##### 4.9.3 删除桶生命周期规则
+
+**URL**：`DELETE /api/buckets/:id-or-name/lifecycle`
+
+**所需权限**：对该桶有 `WRITE` 或 `FULL_CONTROL` 权限
+
+**请求头**：
+```http
+Authorization: Bearer <token>
+```
+
+**响应**：`{"status": "ok"}`
+
+#### 4.10 生命周期扫描器配置（Lifecycle Scanner Configuration）
+
+全局生命周期扫描器设置。**仅超级管理员可用**。
+
+##### 4.10.1 获取扫描器配置
+
+**URL**：`GET /api/lifecycle/config`
+
+**所需权限**：`super_admin`
+
+**请求头**：
+```http
+Authorization: Bearer <token>
+```
+
+**响应**：
+```json
+{
+  "enabled": true,
+  "scan_interval": "1h0m0s"
+}
+```
+
+##### 4.10.2 更新扫描器配置
+
+**URL**：`PUT /api/lifecycle/config`
+
+**所需权限**：`super_admin`
+
+**请求头**：
+```http
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+**请求体**：
+```json
+{
+  "enabled": true,
+  "scan_interval": "1h"
+}
+```
+
+**响应**：`{"status": "ok"}`
+
+#### 4.11 桶策略管理（Bucket Policy Management）
 
 通过 Admin API 管理任意桶的 S3 桶策略。策略以**原始 JSON 字符串**存取（逐字节保留，格式与键序不变）。与 S3 `?policy` 子资源共享同一存储。
 
-##### 4.9.1 获取桶策略
+##### 4.11.1 获取桶策略
 
 **URL**：`GET /api/buckets/{id}/policy`
 
@@ -1062,7 +1206,7 @@ Authorization: Bearer <token>
 }
 ```
 
-##### 4.9.2 设置桶策略
+##### 4.11.2 设置桶策略
 
 **URL**：`PUT /api/buckets/{id}/policy`
 
@@ -1093,7 +1237,7 @@ Content-Type: application/json
 }
 ```
 
-##### 4.9.3 删除桶策略
+##### 4.11.3 删除桶策略
 
 **URL**：`DELETE /api/buckets/{id}/policy`
 
@@ -1111,11 +1255,11 @@ Authorization: Bearer <token>
 }
 ```
 
-#### 4.10 桶日志管理（Bucket Logging Management）
+#### 4.12 桶日志管理（Bucket Logging Management）
 
 管理单桶的 **Server Access Logging** 配置。与 S3 `?logging` 子资源共享同一配置存储，任一处修改另一处可见。
 
-##### 4.10.1 获取桶日志配置
+##### 4.12.1 获取桶日志配置
 
 **URL**：`GET /api/buckets/{id}/logging`
 
@@ -1145,7 +1289,7 @@ Authorization: Bearer <token>
 }
 ```
 
-##### 4.10.2 设置桶日志配置
+##### 4.12.2 设置桶日志配置
 
 **URL**：`PUT /api/buckets/{id}/logging`
 
@@ -1183,7 +1327,7 @@ Content-Type: application/json
 
 **响应**：`{"status": "ok"}`
 
-##### 4.10.3 删除桶日志配置
+##### 4.12.3 删除桶日志配置
 
 **URL**：`DELETE /api/buckets/{id}/logging`
 
@@ -1323,13 +1467,19 @@ Authorization: Bearer <token>
 }
 ```
 
+`defaultPolicyId` 必须引用调用者可见的策略（全局或本组），否则请求被拒绝。group_admin 可设置本组的默认策略。
+
 #### 6.4 更新用户组
 
 **URL**：`PUT /api/groups/:id`
 
+同样适用 `defaultPolicyId` 可见性规则。
+
 #### 6.5 删除用户组
 
 **URL**：`DELETE /api/groups/:id`
+
+若有存储策略仍归属该组，返回 `409`；需先删除或迁移这些策略。
 
 ### 7. 节点管理（Node Management）
 
@@ -1392,6 +1542,45 @@ Authorization: Bearer <token>
 
 **注意**：响应键为 `statuses`（数组）。无记录时返回 `[]`（绝不会是 `null`）。
 
+#### 7.2.1 获取节点启动配置快照
+
+**URL**：`GET /api/node/config/:nodeName`
+
+**请求头**：
+```http
+Authorization: Bearer <token>
+```
+
+**所需角色**：`super_admin`（其他角色返回 `403 Forbidden`）。
+
+**响应**：
+```json
+{
+  "success": true,
+  "nodeName": "node1",
+  "configYaml": "cluster:\n  name: mycluster\n  db:\n    password: \"******\"\n  ...",
+  "maskedFields": ["accesskey", "bucket_key", "client_key", "password", "private_key", "secret", "secretkey", "token"]
+}
+```
+
+**语义**：
+
+- 快照在**节点进程启动时**捕获（即启动时加载的 `config.yaml` 内容）。**不会**重新读取磁盘，因此启动后修改 `config.yaml` 不影响本接口返回——它反映节点实际正在运行的配置。
+- 快照经过**脱敏**：敏感键（`password`、`secret`、`token`、`secretkey`、`accesskey`、`private_key`、`client_key`、`bucket_key`）的值替换为 `"******"`，`maskedFields` 列出被脱敏的键名。
+- 快照**只存在于加载该配置的进程内**，但请求**其他节点时本节点会代理**到该节点的 admin API（转发调用方的 Bearer token，由对端重新校验 `super_admin`）。因此控制台可以在同一个页面查看所有在线节点的启动配置。
+- `404 Not Found` 表示请求的节点不是在线集群成员（或按名字找不到）；`502 Bad Gateway` 表示节点已知但其 admin API 不可达。
+- 若节点启动时未使用配置文件，`configYaml` 为 `""`。
+
+**错误响应**：
+
+| 状态码 | 含义 |
+|---|---|
+| `401 Unauthorized` | 凭据缺失/无效。 |
+| `403 Forbidden` | 已认证但非超级管理员。 |
+| `404 Not Found` | 请求的节点不是在线集群成员。 |
+| `502 Bad Gateway` | 节点已知但 admin API 不可达。 |
+| `405 Method Not Allowed` | 非 GET 方法。 |
+
 #### 7.3 更新节点状态
 
 **URL**：`PUT /api/node-status/:nodeName`
@@ -1450,6 +1639,40 @@ Authorization: Bearer <token>
 **URL**：`GET /api/node/mystatus/internal`
 
 **注意**：无需认证。供 rebalance 任务（在 leader 后台运行、无 admin token）拉取各对端节点的分盘用量。响应体与 `GET /api/node/mystatus` 相同。
+
+#### 7.7 清理节点缓存（Clear Node Cache）
+
+**URL**：`POST /api/cache/clear-nodes`
+
+清理选中节点上的内存配置缓存（用户 / 策略 / 桶 / 组 / 通知）。服务端向每个选中节点的本地 `/cache/clear` 端点 fan-out，浏览器无需具备跨节点可达性。
+
+**所需角色**：`super_admin`。
+
+**请求**：
+```json
+{
+  "nodes": ["node1", "node2"],
+  "types": ["user", "policy"]
+}
+```
+- `nodes`（可选）：要清理的节点名。省略/空 = 全部在线节点。
+- `types`（可选）：缓存类型子集 `user` | `policy` | `bucket` | `group` | `notification` | `all`，省略/空 = `all`；`all` 会展开为全部类型。
+- `type`（可选，兼容旧版）：单个缓存类型，仅在 `types` 为空时生效。
+
+**响应**：
+```json
+{
+  "success": true,
+  "types": ["user", "policy"],
+  "results": [
+    { "node": "node1", "ok": true },
+    { "node": "node2", "ok": true },
+    { "node": "nope", "ok": false, "message": "unknown node" }
+  ]
+}
+```
+- 每节点结果在 `results` 中返回；未知节点或不可达对端为 `ok: false`。
+- 非法 `type` → `400`；非 `super_admin` → `403`；非 `POST` → `405`。
 
 ### 8. 健康检查（Health Check）
 

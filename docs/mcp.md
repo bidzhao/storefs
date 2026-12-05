@@ -199,9 +199,11 @@ The MCP server exposes **90+ tools** organized into twelve groups:
 | `storefs_cluster_status` | List all nodes, their disks, usage, and taint status |
 | `storefs_node_metrics` | Fetch Prometheus metrics (with optional filter) |
 | `storefs_change_password` | Change current user's password |
+| `storefs_node_config_snapshot` | Show a node's startup `config.yaml` snapshot (captured at process start, never re-read afterwards; credentials masked). super_admin only; works for any online node (requests to peers are proxied) |
 | `storefs_list_node_status` | List all node statuses (taint/decommission/removed) |
 | `storefs_update_node_status` | Update a node's status: `active`/`taint`/`decommission`/`removed` (super_admin only) |
 | `storefs_delete_node_status` | Forget a node — delete its status record so it can rejoin as a fresh member (super_admin only; only `removed` nodes can be forgotten) |
+| `storefs_clear_node_cache` | Clear config caches on selected nodes (super_admin only). `nodes` omitted = all online nodes; `types` is a subset of user/policy/bucket/group/notification/all (default `all`) |
 | `storefs_get_topology` | Show each node's DC/Rack topology (DB `node_status` is authoritative, sourced from each node's startup config) |
 | `storefs_get_cluster_balance` | Get the cluster balance snapshot (reference usage, max deviation, eligible disks, rebalance-needed flag) |
 
@@ -220,23 +222,25 @@ The MCP server exposes **90+ tools** organized into twelve groups:
 | `storefs_disable_user_mfa` | Disable a user's MFA (turn off 2FA and delete backup codes) |
 | `storefs_list_groups` | List all groups |
 | `storefs_get_group` | Get group details |
-| `storefs_create_group` | Create a new group |
-| `storefs_update_group` | Update group name or default policy |
-| `storefs_delete_group` | Delete a group (super_admin only) |
+| `storefs_create_group` | Create a new group (default policy must be visible to caller) |
+| `storefs_update_group` | Update group name or default policy (default policy must be visible to caller) |
+| `storefs_delete_group` | Delete a group (super_admin only; returns 409 if policies still belong to it) |
 
 ### 3. Storage Policy Management Tools
 
 | Tool | Description |
 |------|-------------|
-| `storefs_list_policies` | List all storage policies (replicas/EC) |
+| `storefs_list_policies` | List storage policies (super_admin: all; others: global + own group). Supports `search` and `groupId` filter |
 | `storefs_get_policy` | Get policy details |
-| `storefs_create_policy` | Create a storage policy |
-| `storefs_update_policy` | Modify an existing policy |
+| `storefs_create_policy` | Create a storage policy (group_admin → own group; super_admin → global or any group) |
+| `storefs_update_policy` | Modify an existing policy (optionally move to another group) |
 | `storefs_delete_policy` | Delete a policy |
 
 Two policy types are supported:
 - **Replicas**: Simple replication — configure the number of copies (e.g., 3 replicas).
 - **Erasure Code (EC)**: Divide data into data shards and parity shards for better storage efficiency (e.g., 4+2).
+
+**Group ownership**: A policy may belong to a group (`groupId`, a string; `"0"` = global policy visible to all users). Policy names are unique per group. group_admin manages only its own group's policies (global policies are read-only); super_admin manages all. A policy referenced by active buckets or used as another group's default cannot be moved to a different group (`409`).
 
 ### 4. Bucket Management Tools
 

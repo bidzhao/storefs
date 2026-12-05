@@ -41,6 +41,22 @@ node:
     port: 8901        # S3 API port
 ```
 
+#### 1.4 How to tune internal transfer I/O (buffer size and connection pool)?
+
+All three settings live under `cluster.node`. None is required — omitting a key uses its default.
+
+```yaml
+node:
+  internal_io_buffer_size: 65536   # Internal transfer I/O buffer size in bytes (4KB..4MB, default 64KB)
+  internal_conn_pool_size: 16      # Max idle connections kept per peer node; -1 disables pooling (max 1024)
+  internal_conn_idle_timeout: 60s  # Max reuse age of an idle pooled connection (lazy expiry, must be < 10m)
+```
+
+- `internal_io_buffer_size`: internal FileClient/FileServer transfer buffer. Larger buffers reduce syscalls per 2MB fragment but raise per-connection memory. Keep the 64KB default unless measured otherwise.
+- `internal_conn_pool_size`: **maximum idle** connections kept per peer (not a concurrency cap; concurrency above it still opens new connections). `-1` disables pooling and dials/closes per request — use it to roll back if pooled connections cause trouble.
+- `internal_conn_idle_timeout`: the maximum reuse age of an idle connection. Expiration is **lazy** — there is no background reaper; an expired connection is closed only when the next request borrows from the pool. A connection can therefore linger up to the server's 10-minute per-request deadline if no requests arrive. `CloseIdleConnections` can be triggered explicitly; node rebuild/address change invalidates idle connections automatically.
+- Changes take effect only for FileClients created afterwards (pool config is read once at construction); running changes require rebuilding the client (e.g. restart / node rejoin).
+
 ### 2. Cluster Management
 
 #### 2.1 How to add a new node to the cluster?

@@ -141,6 +141,9 @@ cluster:
     port: 7946                 # Reuse port. Admin REST API, admin web console, and node communication port (gossip protocol) all use this port
     raftport: 17946            # raft port, for leader election
     internal_port: 27946       # Internal port for file operations between nodes
+    internal_io_buffer_size: 65536      # Internal transfer I/O buffer size in bytes (4KB..4MB, default 64KB)
+    internal_conn_pool_size: 16         # Max idle internal connections per peer node; -1 disables pooling (max 1024)
+    internal_conn_idle_timeout: 60s     # Max reuse age of an idle pooled connection (lazy expiry, must be < 10m)
     disks:                     # Node disk configuration
       - path: /path/to/disk1   # Disk path
         weight: 1              # Disk weight for data distribution strategy
@@ -154,6 +157,12 @@ cluster:
     - 127.0.0.1:7947
     - 127.0.0.1:7948
 ```
+
+> **Internal transfer tunables (all optional, defaults apply when omitted)**:
+> - `internal_io_buffer_size` — internal FileClient/FileServer transfer buffer (4KB–4MB, default 64KB). Larger buffers cut syscalls per 2MB fragment but raise per-connection memory.
+> - `internal_conn_pool_size` — maximum **idle** internal connections kept per peer node (default 16; `-1` disables pooling and dials/closes per request; upper bound 1024). It is not a concurrency cap.
+> - `internal_conn_idle_timeout` — maximum reuse age of an idle pooled connection (default 60s; must be < 10m). Expiration is **lazy**: a stale connection is closed only when the next request borrows from the pool, so it may linger up to the server's 10-minute per-request deadline if no requests arrive.
+> These settings are read once when a FileClient is created; changing them at runtime requires a client rebuild (restart / node rejoin).
 
 > **Important — seed node startup order**: At least one node from the `seeds` list must be started **first** before any node *not* in the `seeds` list can join the cluster. On startup, each node contacts the seed addresses to join the cluster; if no seed node is online, a non-seed node's join fails (silently, not retried) and it will not become part of the cluster. Always start the seed nodes first, then the remaining nodes.
 
@@ -170,8 +179,15 @@ tiup playground
 # TiDB listens on the MySQL protocol port 4000 by default; check it is ready
 mysql -h 127.0.0.1 -P 4000 -uroot -e "SELECT 1"
 
-# Initialize metadata (create the database/schema that StoreFS expects)
-mysql -h 127.0.0.1 -P 4000 -uroot < /init.sql
+# Initialize metadata. The release package ships the SQL files under configs/:
+#   init.sql    core tables (buckets, objects, fragments, IAM, ...) + `mydb` +
+#               seed admin (admin / admin123, AK/SK admin-ak / admin-sk)
+#   catalog.sql catalog search tables    (needed for the search/catalog feature)
+#   iceberg.sql Iceberg lakehouse tables (needed for the lakehouse feature)
+# Every statement is idempotent (CREATE TABLE IF NOT EXISTS), so re-running is safe.
+mysql -h 127.0.0.1 -P 4000 -uroot < configs/init.sql
+mysql -h 127.0.0.1 -P 4000 -uroot < configs/catalog.sql
+mysql -h 127.0.0.1 -P 4000 -uroot < configs/iceberg.sql
 ```
 
 For production, see the [TiDB deployment documentation](https://docs.pingcap.com/tidb/stable/) for installing TiDB Server (tidb-server), PD, and TiKV, and set `cluster.db.port` in the StoreFS config accordingly.
@@ -485,6 +501,12 @@ StoreFS provides a comprehensive monitoring and alerting system based on the Pro
 ### Documentation
 
 For detailed information, please refer to: [Monitoring Guide](docs/metrics.md)
+
+## TiDB Metadata Deployment
+
+StoreFS stores all metadata (buckets, objects, fragments, IAM, tasks, audit logs) in TiDB, so TiDB is on every S3 request path. For production, deploy TiDB with at least 3 PD and 3 TiKV members, keep each StoreFS node talking to a TiDB server in its own DC, and apply the multi-DC DDL changes (placement policies, hash partitioning of hot tables, pre-created audit partitions) **before** the first startup.
+
+For the production architecture, step-by-step deployment, and the multi-DC DDL guide, see [TiDB Production Deployment](docs/tidb.md).
 
 ## MCP for AI Agent
 

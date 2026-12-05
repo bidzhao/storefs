@@ -10,9 +10,12 @@ CREATE TABLE IF NOT EXISTS policies
     data_shards   INT,
     parity_shards INT,
     dc            VARCHAR(256) NOT NULL DEFAULT '[]' COMMENT 'JSON array of allowed data centers ([] = unrestricted legacy)',
+    group_id      BIGINT       NOT NULL DEFAULT 0 COMMENT 'associated group id (0 = global policy, visible to all users)',
     created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    INDEX index_policies_name (name)
+    INDEX index_policies_name (name),
+    INDEX index_policies_group_id (group_id),
+    INDEX index_policies_group_name (group_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS user_groups

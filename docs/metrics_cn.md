@@ -241,7 +241,18 @@ StoreFS 通过 `/metrics` 端点暴露以下类别的指标。除 Go 运行时�
 | `storefs_abort_multipart_start_total` | Counter | AbortMultipartUpload 请求启动总数 |
 | `storefs_abort_multipart_complete_total` | Counter | AbortMultipartUpload 请求完成总数 |
 
-### 3.10 Go 运行时指标
+### 3.10 内部 I/O 缓冲区指标（累计计数器）
+
+用于观察内部传输 I/O 缓冲区池（`node.internal_io_buffer_size`）。`sync.Pool` 不保证对象保留，因此池未命中/实际分配的增长是高并发下内存放大的观察信号。
+
+| Metric Name | Type | Description |
+|-------------|------|-------------|
+| `storefs_iobuf_get_bytes_total` | Counter | 累计借出的内部 I/O 缓冲区字节数 |
+| `storefs_iobuf_put_bytes_total` | Counter | 累计归还到池的内部 I/O 缓冲区字节数 |
+| `storefs_iobuf_alloc_bytes_total` | Counter | 池未命中时实际新分配的字节数 |
+| `storefs_iobuf_pool_miss_total` | Counter | 内部 I/O 缓冲区池未命中次数 |
+
+### 3.11 Go 运行时指标
 
 | 指标名称 | 类型 | 描述 |
 |-------------|------|-------------|
@@ -251,7 +262,7 @@ StoreFS 通过 `/metrics` 端点暴露以下类别的指标。除 Go 运行时�
 | `go_memory_gc_pause_duration` | Gauge | GC 暂停总时长（秒） |
 | `go_memory_used` | Gauge | 已分配且仍在使用的堆内存字节数 |
 
-### 3.11 热点桶指标（按节点，近 2 分钟）
+### 3.12 热点桶指标（按节点，近 2 分钟）
 
 这些指标由每个节点本地计算，使用滑动窗口（2 分钟窗口，5 秒槽粒度）。导出 Top 100 的桶。
 

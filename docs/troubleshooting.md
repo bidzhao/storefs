@@ -60,6 +60,7 @@
          - 127.0.0.1:7947
      ```
    - Ensure at least one seed node is running and accessible
+   - **Startup order requirement**: At least one node from the `seeds` list must be started **first**. On startup, each node contacts the seed addresses to join the cluster; if no seed node is online, a non-seed node's join fails (silently, not retried) and it will not become part of the cluster. Restart the non-seed nodes after a seed node is up.
 
 3. **Port or Firewall Issues**
    - Check if the node communication port is occupied: `lsof -i :7946`
@@ -228,6 +229,28 @@
 3. **Software Defects**
    - Check if there are known performance issues
    - Upgrade to the latest version
+
+### 4. Internal Transfer Throughput / Connection Reuse
+
+#### Symptoms
+- Small-object PUT/GET P99 is dominated by TCP handshakes
+- Many short-lived connections between nodes (`netstat -an | grep 27946 | wc -l`)
+- Buffer-pool allocations grow under high concurrency
+
+#### Possible Causes and Solutions
+
+1. **Connection pool disabled or exhausted**
+   - Check `node.internal_conn_pool_size` (default 16; `-1` disables pooling). Logs show per-request dials when disabled.
+   - `internal_conn_pool_size` is a maximum **idle** count, not a concurrency cap; high concurrency still dials new connections.
+2. **Transfers longer than the per-request deadline**
+   - The server refreshes a 10-minute per-request I/O deadline; a single transfer exceeding it is aborted.
+3. **I/O buffer too small / too large**
+   - Tune `node.internal_io_buffer_size` (4KB–4MB, default 64KB). Watch `storefs_iobuf_*` metrics (see Metrics doc) for pool misses vs. allocations.
+4. **Stale pooled connections after a peer restart**
+   - The first request after a peer restart may fail (expired connection); later requests reconnect. If a peer address changed, idle connections are invalidated automatically.
+
+#### Noteworthy
+- Idle connection expiration is lazy (`internal_conn_idle_timeout`, default 60s). There is no background reaper; a connection can linger until the next borrow check. This is intentional and does not leak fds indefinitely.
 
 ## System Crash Issues
 

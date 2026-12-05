@@ -14,6 +14,9 @@ cluster:
     port: 7946
     raftport: 17946
     internal_port: 27946
+    internal_io_buffer_size: 65536
+    internal_conn_pool_size: 16
+    internal_conn_idle_timeout: 60s
     disks:
       - path: /disk1
         weight: 1

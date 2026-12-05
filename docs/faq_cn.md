@@ -41,6 +41,22 @@ node:
     port: 8901        # S3 API端口
 ```
 
+#### 1.4 如何调优内部传输 I/O（缓冲区大小与连接池）？
+
+三项配置均位于 `cluster.node` 下，都非必填——不写则使用默认值。
+
+```yaml
+node:
+  internal_io_buffer_size: 65536   # 内部传输 I/O 缓冲区大小（字节，4KB..4MB，默认 64KB）
+  internal_conn_pool_size: 16      # 每个对端节点保留的最大空闲连接数；-1 禁用连接池（上限 1024）
+  internal_conn_idle_timeout: 60s  # 空闲连接最大可复用年龄（惰性过期，须 < 10m）
+```
+
+- `internal_io_buffer_size`：内部 FileClient/FileServer 传输缓冲区。调大可减少 2MB 分片的系统调用次数，但会提高每连接内存；无实测支撑时保持默认 64KB。
+- `internal_conn_pool_size`：每对端节点保留的**最大空闲**连接数（不是并发上限，并发超过该值仍会新建连接）。`-1` 禁用连接池，每请求拨号/关闭——出现池化连接相关问题时可用它回退。
+- `internal_conn_idle_timeout`：空闲连接最大可复用年龄。采用**惰性过期**，没有后台清理 goroutine：连接只有在下次请求借出时才会被识别并关闭。因此若长时间无请求，连接最长可保留到服务端 10 分钟的单请求 I/O 截止时间。可显式触发 `CloseIdleConnections`；节点重建/地址变更会自动失效空闲连接。
+- 配置只在 `FileClient` 创建时读取，运行中修改不生效；生效需重建 client（重启或节点重新加入）。
+
 ### 2. 集群管理
 
 #### 2.1 如何添加新节点到集群？

@@ -556,8 +556,13 @@ Authorization: Bearer <token>
 **Request Parameters**:
 - `page` (optional): Page number, default 1
 - `pageSize` (optional): Number per page, default 20, max 100
-- `sortBy` (optional): Sort field, default `created_at`
+- `sortBy` (optional): Sort field, default `created_at` (also supports `group_id`)
 - `sortOrder` (optional): Sort order, `asc` or `desc`, default `desc`
+- `search` (optional): Name substring filter
+- `groupId` (optional, super_admin only): Filter to a single group (`0` = global only)
+
+**Visibility**: super_admin sees all policies; group_admin and regular users
+only see global policies (`groupId: "0"`) plus their own group's policies.
 
 **Request Header**:
 ```http
@@ -575,6 +580,8 @@ Authorization: Bearer <token>
       "replicas": 2,
       "dataShards": 0,
       "parityShards": 0,
+      "dc": [],
+      "groupId": "0",
       "createdAt": "2023-01-01 12:00:00"
     }
   ],
@@ -584,9 +591,17 @@ Authorization: Bearer <token>
 }
 ```
 
+**DC Field Description**:
+- `dc` is a JSON array of allowed data center names. An empty array `[]` means no DC restriction (legacy mode). Examples: `["dc1"]` for single-DC, `["dc1","dc2"]` for multi-DC. See [DC Awareness Documentation](../dc.md) for details.
+
+**Group Field Description**:
+- `groupId` is a string (JS-safe int64). `"0"` = global policy; `groupName` is present when `groupId != "0"`. Policy names are unique per group.
+
 #### 3.2 Get Policy
 
 **URL**: `GET /api/policies/:id`
+
+Visibility rules apply: a policy outside the caller's visible groups returns `404`.
 
 **Request Header**:
 ```http
@@ -602,6 +617,7 @@ Authorization: Bearer <token>
   "replicas": 2,
   "dataShards": 0,
   "parityShards": 0,
+  "groupId": "0",
   "createdAt": "2023-01-01 12:00:00"
 }
 ```
@@ -622,7 +638,8 @@ Authorization: Bearer <token>
   "type": "ec",
   "replicas": 0,
   "dataShards": 4,
-  "parityShards": 2
+  "parityShards": 2,
+  "groupId": "0"
 }
 ```
 
@@ -635,6 +652,8 @@ Authorization: Bearer <token>
   "replicas": 0,
   "dataShards": 4,
   "parityShards": 2,
+  "dc": [],
+  "groupId": "0",
   "createdAt": "2023-01-02 10:00:00"
 }
 ```
@@ -642,6 +661,12 @@ Authorization: Bearer <token>
 **Policy Type Description**:
 - `replicas`: Replica policy, requires setting the `replicas` parameter
 - `ec`: Erasure coding policy, requires setting `dataShards` and `parityShards` parameters
+
+**Group Ownership**:
+- `groupId` (optional): Owning group. Omitted/empty means the caller's default scope — group_admin → own group, super_admin → global (`"0"`).
+- group_admin may only create policies in its own group; super_admin may target global (`"0"`) or any group.
+- Policy names are unique per group; different groups may reuse a name.
+- Regular users cannot create policies (`403`).
 
 #### 3.4 Update Policy
 
@@ -659,7 +684,8 @@ Authorization: Bearer <token>
   "type": "replicas",
   "replicas": 3,
   "dataShards": 0,
-  "parityShards": 0
+  "parityShards": 0,
+  "groupId": "0"
 }
 ```
 
@@ -672,9 +698,15 @@ Authorization: Bearer <token>
   "replicas": 3,
   "dataShards": 0,
   "parityShards": 0,
+  "dc": [],
+  "groupId": "0",
   "createdAt": "2023-01-02 10:00:00"
 }
 ```
+
+**Permissions & group reassignment**:
+- group_admin may only update its own group's policies (global policies are read-only → `403`); super_admin may update any policy.
+- `groupId` (optional): omitted = keep the current group. When super_admin moves a policy and it is still referenced by active buckets or used as another group's default policy, the request returns `409` until those references are cleared.
 
 #### 3.5 Delete Policy
 
@@ -815,6 +847,10 @@ Authorization: Bearer <token>
   "createdAt": "2023-01-02 10:00:00"
 }
 ```
+
+**Policy visibility**: `policyId` (and any policy resolved from the owner
+group's default when omitted) must be visible to the caller — global policies
+or the caller's own group's policies. Others return `403`.
 
 #### 4.4 Update Bucket
 
@@ -1452,6 +1488,10 @@ Authorization: Bearer <token>
 }
 ```
 
+`defaultPolicyId` must reference a policy visible to the caller (global or own
+group); otherwise the request is rejected. group_admin may set its own group's
+default policy.
+
 #### 6.4 Update Group
 
 **URL**: `PUT /api/groups/:id`
@@ -1464,9 +1504,13 @@ Authorization: Bearer <token>
 }
 ```
 
+Same `defaultPolicyId` visibility rule applies.
+
 #### 6.5 Delete Group
 
 **URL**: `DELETE /api/groups/:id`
+
+Returns `409` if any storage policy still belongs to the group. Delete or reassign those policies first.
 
 ### 7. Node Management
 
@@ -1533,6 +1577,45 @@ Authorization: Bearer <token>
 ```
 
 **Note**: The response key is `statuses` (array). When there are no records, the array is `[]` (never `null`).
+
+#### 7.2.1 Get Node Startup Config Snapshot
+
+**URL**: `GET /api/node/config/:nodeName`
+
+**Request Header**:
+```http
+Authorization: Bearer <token>
+```
+
+**Required role**: `super_admin` (other roles get `403 Forbidden`).
+
+**Response**:
+```json
+{
+  "success": true,
+  "nodeName": "node1",
+  "configYaml": "cluster:\n  name: mycluster\n  db:\n    password: \"******\"\n  ...",
+  "maskedFields": ["accesskey", "bucket_key", "client_key", "password", "private_key", "secret", "secretkey", "token"]
+}
+```
+
+**Semantics**:
+
+- The snapshot is captured **when the node process starts** (`config.yaml` as loaded). It is **not** re-read from disk, so editing `config.yaml` after startup does not change what this endpoint returns — it reflects the configuration the node is actually running with.
+- The snapshot is **masked**: values of sensitive keys (`password`, `secret`, `token`, `secretkey`, `accesskey`, `private_key`, `client_key`, `bucket_key`) are replaced with `"******"`. `maskedFields` lists the keys that were masked.
+- The snapshot **only exists inside the process that loaded the config**, but a request for **any other node is proxied** to that node's admin API (the caller's bearer token is forwarded, and the peer re-verifies `super_admin`). The console can therefore show every online node's startup config from a single page.
+- `404 Not Found` means the requested node is not an online cluster member (or is unreachable by name); `502 Bad Gateway` means the node is known but its admin API could not be reached.
+- `configYaml` is `""` when the node was started without a config file.
+
+**Error responses**:
+
+| Status | Meaning |
+|---|---|
+| `401 Unauthorized` | Missing/invalid credentials. |
+| `403 Forbidden` | Authenticated but not a super admin. |
+| `404 Not Found` | The requested node is not an online cluster member. |
+| `502 Bad Gateway` | The node is known but its admin API is unreachable. |
+| `405 Method Not Allowed` | Non-GET method. |
 
 #### 7.3 Update Node Status
 
@@ -1602,6 +1685,40 @@ Authorization: Bearer <token>
 **URL**: `GET /api/node/mystatus/internal`
 
 **Note**: No authentication required. Used by the rebalance task (running in the leader's background without an admin token) to fetch each peer's per-disk usage. Response body is the same as `GET /api/node/mystatus`.
+
+#### 7.7 Clear Node Cache
+
+**URL**: `POST /api/cache/clear-nodes`
+
+Clears the in-memory config caches (user / policy / bucket / group / notification) on the selected nodes. The server fans out to each selected node's local `/cache/clear` endpoint, so the browser never needs cross-node reachability.
+
+**Required role**: `super_admin`.
+
+**Request**:
+```json
+{
+  "nodes": ["node1", "node2"],
+  "types": ["user", "policy"]
+}
+```
+- `nodes` (optional): node names to clear. Omit/empty = all online nodes.
+- `types` (optional): a subset of `user` | `policy` | `bucket` | `group` | `notification` | `all`. Omit/empty = `all`. `all` expands to every type.
+- `type` (optional, legacy): a single cache type; used only when `types` is empty.
+
+**Response**:
+```json
+{
+  "success": true,
+  "types": ["user", "policy"],
+  "results": [
+    { "node": "node1", "ok": true },
+    { "node": "node2", "ok": true },
+    { "node": "nope", "ok": false, "message": "unknown node" }
+  ]
+}
+```
+- Per-node outcome is reported in `results`; unknown nodes or unreachable peers appear as `ok: false`.
+- Invalid `type` → `400`. Non-`super_admin` → `403`. Non-`POST` → `405`.
 
 ### 8. Health Check
 
