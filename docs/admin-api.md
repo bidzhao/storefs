@@ -680,12 +680,7 @@ Authorization: Bearer <token>
 **Request**:
 ```json
 {
-  "name": "updated-policy",
-  "type": "replicas",
-  "replicas": 3,
-  "dataShards": 0,
-  "parityShards": 0,
-  "groupId": "0"
+  "name": "updated-policy"
 }
 ```
 
@@ -695,7 +690,7 @@ Authorization: Bearer <token>
   "id": "2",
   "name": "updated-policy",
   "type": "replicas",
-  "replicas": 3,
+  "replicas": 2,
   "dataShards": 0,
   "parityShards": 0,
   "dc": [],
@@ -704,9 +699,28 @@ Authorization: Bearer <token>
 }
 ```
 
-**Permissions & group reassignment**:
+**Mutation rules**:
+- **After a policy is created, only `name` and the owning `groupId` may change.**
+  `type`, `dc`, `replicas`, `dataShards`, and `parityShards` are frozen. Any
+  request that supplies one of these with a value different from the stored one
+  is rejected with `409` and an error such as `cannot modify policy type after
+  creation`.
+- **`groupId` (group reassignment) is super_admin only.** group_admin can never
+  change a policy's group (this also prevents it from claiming a global policy
+  into its own group → `403`).
+- A policy that is used as some group's default policy cannot be moved to
+  another group (`409`) — that group's members would otherwise lose visibility
+  of their own default. Existing buckets that reference the policy are **not**
+  affected: they are bound by `policyId` and the data path never consults the
+  policy's group.
+- Omitting a field, or sending the existing value back, is a no-op and allowed
+  (partial-update semantics: `replicas`/`dataShards`/`parityShards` use `0` =
+  not provided; `type` uses `""`; `dc` uses absent; `groupId` uses absent/empty).
+  `ec` and `erasure` are treated as the same type.
+
+**Permissions**:
 - group_admin may only update its own group's policies (global policies are read-only → `403`); super_admin may update any policy.
-- `groupId` (optional): omitted = keep the current group. When super_admin moves a policy and it is still referenced by active buckets or used as another group's default policy, the request returns `409` until those references are cleared.
+- Only super_admin may reassign a policy to a different group.
 
 #### 3.5 Delete Policy
 

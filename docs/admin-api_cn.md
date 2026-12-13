@@ -675,12 +675,7 @@ Authorization: Bearer <token>
 **请求**：
 ```json
 {
-  "name": "updated-policy",
-  "type": "replicas",
-  "replicas": 3,
-  "dataShards": 0,
-  "parityShards": 0,
-  "groupId": "0"
+  "name": "updated-policy"
 }
 ```
 
@@ -690,7 +685,7 @@ Authorization: Bearer <token>
   "id": "2",
   "name": "updated-policy",
   "type": "replicas",
-  "replicas": 3,
+  "replicas": 2,
   "dataShards": 0,
   "parityShards": 0,
   "dc": [],
@@ -699,9 +694,21 @@ Authorization: Bearer <token>
 }
 ```
 
-**权限与改组**：
+**修改规则**：
+- **策略创建后仅 `name` 和所属 `groupId` 可修改。** `type`、`dc`、`replicas`、
+  `dataShards`、`parityShards` 均已冻结。请求若携带其中任一字段且其值与已存值不同，
+  返回 `409`，错误形如 `cannot modify policy type after creation`。
+- **`groupId`（改组）仅 super_admin 可操作。** group_admin 不能改组（由此也阻止其把
+  全局策略收编进本组 → `403`）。
+- 若策略是某组的默认策略，则不能移到其它组（`409`）——否则该组成员会看不到自己的默认策略。
+  已有引用该策略的桶**不受影响**：桶按 `policyId` 绑定，数据面从不读取策略的 group。
+- 省略字段或原样回传已有值即为 no-op，允许通过（部分更新语义：
+  `replicas`/`dataShards`/`parityShards` 用 `0` 表示未提供；`type` 用 `""`；
+  `dc` 用缺省；`groupId` 用缺省/空）。`ec` 与 `erasure` 视为同一类型。
+
+**权限**：
 - group_admin 仅能修改本组策略（全局策略只读，`403`）；super_admin 可修改任意策略。
-- `groupId`（可选）：省略表示保持原组。super_admin 改组时，若该策略仍被活跃桶引用，或仍被其它组用作默认策略，返回 `409`，需先解除引用。
+- 仅 super_admin 可将策略改组到其它组。
 
 #### 3.5 删除策略（Delete Policy）
 

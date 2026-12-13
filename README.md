@@ -33,6 +33,9 @@
 
 StoreFS is a distributed S3-compatible storage system implemented in Go language, using gossip protocol for cluster membership management and communication. The system supports dynamic node management, data distribution, and fault tolerance functions, providing users with high-performance, scalable object storage services.
 This project uses Claude Code to automatically generate all codes and documentation.
+<p align="center">
+  <img src="docs/pics/storefs.jpg" alt="StoreFS Banner">
+</p>
 
 ### Core Features
 
@@ -405,7 +408,7 @@ Main implemented API interfaces include:
 
 - **Authentication**: Login, logout, change password
 - **User Management**: Create/delete users, modify user information, manage access keys
-- **Policy Management**: Create/delete policies, modify policy content
+- **Policy Management**: Create/delete/rename/re-group policies (type, DC, replicas, and EC k/m are fixed at creation; group is super_admin-only)
 - **Group Management**: Create/update/delete groups, configure default policies
 - **Bucket Management**: Create/delete buckets, modify bucket attributes, list bucket contents (with ACL-aware permission fields: `userPermission`, `canReadAcl`, `canWrite`)
 - **Object Management**: Manage objects in buckets, get object metadata, list object versions

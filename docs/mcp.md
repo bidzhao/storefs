@@ -65,13 +65,17 @@ npm install -g storefs-mcp
 
 This installs the global `storefs` command, which starts the MCP server over stdio.
 
-**Option B — from source tarball:**
+**Option B — prebuilt tarball:**
+
+The `mcp.tar.gz` is a prebuilt bundle (compiled JS at the top level plus
+`package.json`/`package-lock.json`) — there is no `src/` or `tsconfig.json`, so
+no build step is needed:
 
 ```bash
 tar -xzf mcp.tar.gz
 cd mcp
-npm install
-npm run build   # tsc → dist/
+npm ci          # install runtime deps from package-lock.json
+node index.js   # start the MCP server over stdio
 ```
 
 ### 2. Configure
@@ -95,14 +99,14 @@ Register the MCP server in your AI client.
 }
 ```
 
-If running from source (`node` + absolute path):
+If running from the prebuilt tarball (`node` + absolute path):
 
 ```json
 {
   "mcpServers": {
     "storefs": {
       "command": "node",
-      "args": ["/absolute/path/to/mcp/dist/index.js"],
+      "args": ["/absolute/path/to/mcp/index.js"],
       "env": {
         "STOREFS_ADMIN_URL": "http://127.0.0.1:7946",
         "STOREFS_S3_URL": "http://127.0.0.1:8901"
@@ -233,7 +237,7 @@ The MCP server exposes **90+ tools** organized into twelve groups:
 | `storefs_list_policies` | List storage policies (super_admin: all; others: global + own group). Supports `search` and `groupId` filter |
 | `storefs_get_policy` | Get policy details |
 | `storefs_create_policy` | Create a storage policy (group_admin → own group; super_admin → global or any group) |
-| `storefs_update_policy` | Modify an existing policy (optionally move to another group) |
+| `storefs_update_policy` | Rename a policy, and (super_admin only) move it to another group. `type`/`dc`/`replicas`/`dataShards`/`parityShards` are frozen (changing them returns `409`); group reassignment is super_admin only and is rejected for a group's default policy |
 | `storefs_delete_policy` | Delete a policy |
 
 Two policy types are supported:

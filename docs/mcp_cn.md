@@ -65,13 +65,16 @@ npm install -g storefs-mcp
 
 安装后全局 `storefs` 命令可用，通过 stdio 启动 MCP 服务器。
 
-**方式 B — 源码包：**
+**方式 B — 预构建包：**
+
+`mcp.tar.gz` 是预构建产物（顶层直接是编译好的 JS，另含
+`package.json`/`package-lock.json`），没有 `src/` 和 `tsconfig.json`，因此无需编译：
 
 ```bash
 tar -xzf mcp.tar.gz
 cd mcp
-npm install
-npm run build   # tsc → dist/
+npm ci          # 按 package-lock.json 安装运行时依赖
+node index.js   # 通过 stdio 启动 MCP 服务器
 ```
 
 ### 2. 配置
@@ -95,14 +98,14 @@ npm run build   # tsc → dist/
 }
 ```
 
-使用源码运行时（`node` + 绝对路径）：
+使用预构建包运行时（`node` + 绝对路径）：
 
 ```json
 {
   "mcpServers": {
     "storefs": {
       "command": "node",
-      "args": ["/绝对路径/mcp/dist/index.js"],
+      "args": ["/绝对路径/mcp/index.js"],
       "env": {
         "STOREFS_ADMIN_URL": "http://127.0.0.1:7946",
         "STOREFS_S3_URL": "http://127.0.0.1:8901"
@@ -233,7 +236,7 @@ MCP 服务器提供 **90+ 工具**，分为十二个功能组：
 | `storefs_list_policies` | 列出存储策略（super_admin 全部；其余全局+本组），支持 `search` 与 `groupId` 过滤 |
 | `storefs_get_policy` | 获取策略详情 |
 | `storefs_create_policy` | 创建存储策略（group_admin → 本组；super_admin → 全局或任意组） |
-| `storefs_update_policy` | 修改现有策略（可选迁移到其它组） |
+| `storefs_update_policy` | 重命名策略，并（仅 super_admin）可改关联组。`type`/`dc`/`replicas`/`dataShards`/`parityShards` 冻结（修改返回 `409`）；改组仅 super_admin，且作为组默认策略时不允许改组 |
 | `storefs_delete_policy` | 删除策略 |
 
 支持两种策略类型：

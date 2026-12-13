@@ -85,7 +85,7 @@ When creating or updating a policy, StoreFS validates that enough nodes exist in
 - **Multiple DCs**: checks against the sum of all listed DCs' configured nodes.
 - The check uses **configured node count** (includes taint/offline nodes), not just active ones.
 
-If the policy requires `N` replicas/shards but fewer than `N` nodes are available in the allowed DCs, the create/update is rejected with a `400` error.
+If the policy requires `N` replicas/shards but fewer than `N` nodes are available in the allowed DCs, policy creation is rejected with a `400` error. (A policy's placement fields — `type`/`dc`/`replicas`/`dataShards`/`parityShards` — are immutable after creation, so this redundancy check only applies at create time.)
 
 ---
 
@@ -316,10 +316,14 @@ Content-Type: application/json
 }
 ```
 
-### Update Policy DC Constraint
+### Set DC Constraint at Policy Creation
+
+> **Note**: after a policy is created only its `name` can be changed. `type`,
+> `dc`, `replicas`, and `dataShards`/`parityShards` are immutable — to change the
+> DC constraint, create a new policy and point the bucket at it.
 
 ```
-POST /api/policies/123
+POST /api/policies
 Content-Type: application/json
 
 {
@@ -542,7 +546,7 @@ Each peer: RefreshTopologyCache() → re-read DB, update topologyCache
 
 **Cause**: After removing the source node, remaining nodes in one or more policy DCs don't meet redundancy requirements.
 
-**Fix**: Add nodes to affected DCs first, or update policies to allow more DCs.
+**Fix**: Add nodes to affected DCs first. A policy's DC constraint is immutable after creation, so you cannot widen it in place — instead create a new policy allowing more DCs and point the bucket at it.
 
 ### Topology change not taking effect
 
