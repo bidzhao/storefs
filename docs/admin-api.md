@@ -2814,7 +2814,7 @@ Runs a real Parquet query (Arrow) over the table's current snapshot data files.
 
 #### 10.10 Iceberg REST Catalog (metadata endpoints)
 
-The Iceberg REST catalog is exposed at `/api/iceberg/{catalog}/v1/...` on the same Admin port. It is a full implementation of the Iceberg v1 REST spec (namespaces, tables, views, config, create/commit/transaction, register, credentials, sign, and v2 scan planning). **Reads (GET/HEAD) are public; writes (POST/DELETE) require `Authorization: Bearer <token>`.**
+The Iceberg REST catalog is exposed at `/api/iceberg/{catalog}/v1/...` on the same Admin port. It is a full implementation of the Iceberg v1 REST spec (namespaces, tables, views, config, create/commit/transaction, register, credentials, sign, and v2 scan planning). **Every route requires `Authorization: Bearer <token>` (including `GET /v1/config`), matching the global security requirement in the Iceberg OpenAPI; reads require READ on the catalog's warehouse bucket, writes require WRITE.** Unauthenticated → `401`, insufficient permission → `403`, both spec-shaped JSON (`type=NotAuthorizedException`). The only public route is `GET /api/iceberg/health` (a probe, not a spec endpoint).
 
 | Operation | Method & Path |
 |-----------|---------------|

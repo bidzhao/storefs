@@ -423,25 +423,28 @@ Manage the StoreFS lakehouse â€” catalogs, namespaces, tables, and maintenance â
 | `storefs_iceberg_get_status` | Check whether the Iceberg lakehouse feature is enabled |
 | `storefs_iceberg_enable` | Enable Iceberg cluster-wide (auto-creates the warehouse bucket) |
 | `storefs_iceberg_disable` | Disable Iceberg cluster-wide |
-| `storefs_iceberg_get_config` | Get Iceberg config (enabled, warehouse bucket, default namespace, idempotency retention, orphan grace period) |
+| `storefs_iceberg_get_config` | Get Iceberg config (enabled, warehouse bucket, default namespace, idempotency retention, orphan grace period, scan plan retention hours) |
 | `storefs_iceberg_set_config` | Update Iceberg config (all fields optional) |
 | `storefs_iceberg_list_catalogs` | List catalogs the current user can access |
 | `storefs_iceberg_get_catalog` | Get a single catalog's details (warehouse, owner, status) |
 | `storefs_iceberg_create_catalog` | Create a catalog on a writable warehouse (`s3://bucket/prefix/`) |
 | `storefs_iceberg_delete_catalog` | Soft-delete a catalog (owner or super_admin only; must be empty) |
 | `storefs_iceberg_list_namespaces` | List namespaces of a catalog (with table counts) |
-| `storefs_iceberg_list_tables` | List tables in a namespace (size, snapshot count, last updated) |
+| `storefs_iceberg_list_tables` | List tables in a namespace (format version, v3 next-row-id, size, snapshot count, last updated) |
 | `storefs_iceberg_get_table` | Get table details (location, metadata location, table UUID) |
-| `storefs_iceberg_get_schema` | Get table schema (fields, types, required, partition spec) |
-| `storefs_iceberg_list_snapshots` | List snapshot history of a table |
+| `storefs_iceberg_get_schema` | Get table schema and metadata (v2/v3: initial-default/write-default/doc, partition specs, sort orders, refs, read-only native encryption-keys, properties) |
+| `storefs_iceberg_list_snapshots` | List snapshot history (v2 delete stats, v3 first-row-id/added-rows/key-id, refs) |
 | `storefs_iceberg_list_commits` | List commit history (head generation, commit IDs, writers) |
-| `storefs_iceberg_storage_usage` | Get storage usage per namespace (total/data/metadata bytes and files) |
+| `storefs_iceberg_storage_usage` | Get storage usage per namespace and overall totals (data/delete/metadata/total bytes and files, including v2 delete files and v3 Puffin DVs classified as delete) |
 | `storefs_iceberg_expire_snapshots` | Expire old snapshots (`retain_last`, `dry_run` supported) |
 | `storefs_iceberg_remove_orphan_files` | Remove orphan files (`dry_run` supported) |
 | `storefs_iceberg_compact_metadata` | Compact the metadata chain (`dry_run` supported) |
-| `storefs_iceberg_query` | Query table data with SQL (`SELECT col1, col2 FROM ...` via Parquet/Arrow) |
+| `storefs_iceberg_query` | Query table data with SQL (`SELECT col1, col2 FROM ...` via Parquet/Arrow; applies v2 position/equality deletes and v3 DV/Puffin; external DVs without StoreFS binding require explicit `storefs.dv.identity-policy=iceberg-stage1`) |
+| `storefs_iceberg_delete_vector` | Natively generate Puffin deletion vectors for a v3 table and commit atomically (dry_run preview; execute requires operation_id) |
 
 All maintenance tools (`expire_snapshots`, `remove_orphan_files`, `compact_metadata`) support `dry_run: true` to preview candidates before acting.
+
+> `get_schema` / `list_snapshots` / `list_tables` expose v3 metadata fields (`format-version=3`, `next-row-id`, `first-row-id`, `added-rows`, `key-id`, refs, schema defaults, encryption-keys, etc.). `storefs_iceberg_query` now applies v2 position/equality deletes and v3 DV/Puffin: standard external DVs are rejected by default (strict) and require explicit table property `storefs.dv.identity-policy=iceberg-stage1` for `Stage1Only` reads (no StoreFS overwrite protection); server-side native delete/DV generation is available through `storefs_iceberg_delete_vector` (v3 tables; dry-run preview; execute requires operation_id; unbound external DVs are never rebound).
 
 For full details on the lakehouse, see the [Lakehouse Documentation](lakehouse.md).
 

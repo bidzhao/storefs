@@ -55,7 +55,7 @@ This project uses Claude Code to automatically generate all codes and documentat
 - **Node Taint**: Mark nodes as taint to prevent new data writes, or activate them back — useful for node maintenance, disk replacement, or troubleshooting scenarios.
 - **Event Notifications**: Webhook-based event notifications for bucket-level object creation and deletion events. Supports configurable event types, object key prefix/suffix filters, HMAC-SHA256 signature verification, exponential backoff retry, and both native and AWS S3-compatible payload formats.
 - **Catalog Search**: Full-text and vector (semantic) search across all stored objects, backed by OpenSearch. Includes hybrid search, SQL-like queries, automatic content extraction from common document formats, and permission-aware result filtering.
-- **Lakehouse (Iceberg)**: Built-in open-format analytics lakehouse powered by Apache Iceberg. A full Iceberg REST Catalog (namespaces, tables, views, commits, transactions), lakehouse maintenance (snapshot expiration / orphan cleanup / compaction), a dedicated Web console, and MCP tools — connect Apache Spark, Flink, Trino or DuckDB directly.
+- **Lakehouse (Iceberg)**: Built-in open-format analytics lakehouse powered by Apache Iceberg, supporting **Apache Iceberg table protocol v1/v2/v3** (v2 row-level deletes via position/equality delete files; v3 Row Lineage, schema defaults, native encryption metadata, and Puffin deletion vectors). A full Iceberg REST Catalog (namespaces, tables, views, commits, transactions), lakehouse maintenance (snapshot expiration / orphan cleanup / compaction), a dedicated Web console, and MCP tools — connect Apache Spark, Flink, Trino or DuckDB directly.
 - **IAM (Identity and Access Management)**: AWS-IAM-compatible identity management — users, groups, policies, roles (with trust policies), OIDC identity providers, and accounts — with fine-grained `iam:` action gating and identity-policy-driven S3 authorization. See [IAM Documentation](docs/iam.md).
 - **STS (Security Token Service)**: AWS-STS-compatible issuance of short-lived temporary credentials via `AssumeRole`, `GetSessionToken`, `GetCallerIdentity`, and `AssumeRoleWithWebIdentity` (OIDC web identity federation), including session policies. See [STS Documentation](docs/sts.md).
 - **Bucket Logging**: S3-compatible server access logging that batches request records and delivers them as objects into a designated logging bucket (per-bucket `?logging` or a global switch), with Standard (26-field) and Journal log formats, SimplePrefix/PartitionedPrefix object keys, and best-effort delivery. See [Bucket Logging Documentation](docs/bucketlogging.md).
@@ -563,7 +563,7 @@ StoreFS includes a built-in **lakehouse**: an open-format analytics data lake bu
 
 ### Key Features
 
-- **Iceberg REST Catalog**: Full implementation of the Iceberg v1 REST spec — namespaces, tables, views, config, create table, commits, transactions, and views; multi-catalog isolation with dynamic warehouse-bucket resolution
+- **Iceberg REST Catalog**: Full implementation of the Apache Iceberg REST protocol v1 supporting **Apache Iceberg table protocol v1/v2/v3** (table format versions 1, 2, and 3) — namespaces, tables, views, config, create table, commits, transactions, views, and scan planning (including v2 position/equality delete files and v3 Puffin deletion vectors); multi-catalog isolation with dynamic warehouse-bucket resolution
 - **Lakehouse Maintenance**: Expire snapshots, orphan file cleanup, and table (metadata) compaction — all safe-by-design with `dry_run`
 - **Web Console**: Dedicated Iceberg config, table list, and table detail pages
 - **MCP Tools**: Manage catalogs, namespaces, and tables through natural language
@@ -571,7 +571,7 @@ StoreFS includes a built-in **lakehouse**: an open-format analytics data lake bu
 ### Architecture
 
 The lakehouse is served entirely by StoreFS itself:
-- **REST Catalog (control plane)**: Exposed on the Admin port (`:7946`) at `/api/iceberg/{catalog}/v1/...`; reads are public, writes need a Bearer token
+- **REST Catalog (control plane)**: Exposed on the Admin port (`:7946`) at `/api/iceberg/{catalog}/v1/...`; every route needs a Bearer token (reads require READ on the warehouse bucket, writes require WRITE). Only `GET /api/iceberg/health` is public
 - **Object storage (data plane)**: Standard StoreFS S3 API (`:8901`) holds the Iceberg metadata (`*.metadata.json`, manifest-lists, manifests) and data (Parquet) files in the warehouse bucket (default `lakehouse`)
 - **Native write path**: `LazyDispatcherStore` writes Iceberg objects through the in-process object layer, with dynamic warehouse-bucket resolution
 - **Commit engine**: Idempotent, exactly-once commits with atomic CAS head transitions

@@ -2745,7 +2745,7 @@ Iceberg 湖仓控制面挂在 `/api/iceberg/admin/...` 下。除 Iceberg REST Ca
 
 #### 10.10 Iceberg REST Catalog（元数据端点）
 
-Iceberg REST Catalog 位于管理端口的 `/api/iceberg/{catalog}/v1/...`。它是 Iceberg v1 REST 规范的完整实现（命名空间、表、视图、配置、建表/提交/事务、register、credentials、sign 以及 v2 扫描规划）。**读操作（GET/HEAD）公开；写操作（POST/DELETE）需要 `Authorization: Bearer <token>`。**
+Iceberg REST Catalog 位于管理端口的 `/api/iceberg/{catalog}/v1/...`。它是 Iceberg v1 REST 规范的完整实现（命名空间、表、视图、配置、建表/提交/事务、register、credentials、sign 以及 v2 扫描规划）。**所有路由都需要 `Authorization: Bearer <token>`（含 `GET /v1/config`），与 Iceberg OpenAPI 的全局 security 一致；读要求该 catalog warehouse 桶的 READ，写要求 WRITE。** 未认证 → `401`，无权限 → `403`，均为规范形状 JSON（`type=NotAuthorizedException`）。唯一公开路由是 `GET /api/iceberg/health`（探针，非规范端点）。
 
 | 操作 | 方法与路径 |
 |-----------|---------------|

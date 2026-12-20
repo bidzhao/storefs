@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS iceberg_scan_plans (
     table_id     BIGINT      NOT NULL,
     status       VARCHAR(16) NOT NULL DEFAULT 'submitted',
     result_json  TEXT,
+    created_by   VARCHAR(256) NOT NULL DEFAULT '',
     created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (plan_id)

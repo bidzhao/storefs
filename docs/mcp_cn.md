@@ -419,25 +419,28 @@ KMS 提供 **SSE-KMS**（使用 KMS 管理密钥的服务端加密）作为除 S
 | `storefs_iceberg_get_status` | 检查 Iceberg 湖仓功能是否启用 |
 | `storefs_iceberg_enable` | 集群级启用 Iceberg（自动创建 warehouse 桶） |
 | `storefs_iceberg_disable` | 集群级禁用 Iceberg |
-| `storefs_iceberg_get_config` | 获取 Iceberg 配置（启用状态、warehouse 桶、默认命名空间、幂等保留天数、孤儿宽限期） |
+| `storefs_iceberg_get_config` | 获取 Iceberg 配置（启用状态、warehouse 桶、默认命名空间、幂等保留天数、孤儿宽限期、scan plan 保留时长） |
 | `storefs_iceberg_set_config` | 更新 Iceberg 配置（所有字段可选） |
 | `storefs_iceberg_list_catalogs` | 列出当前用户可访问的 catalog |
 | `storefs_iceberg_get_catalog` | 获取单个 catalog 详情（warehouse、owner、状态） |
 | `storefs_iceberg_create_catalog` | 在可写的 warehouse（`s3://bucket/prefix/`）上创建 catalog |
 | `storefs_iceberg_delete_catalog` | 软删除 catalog（仅 owner 或 super_admin；须为空） |
 | `storefs_iceberg_list_namespaces` | 列出某 catalog 的命名空间（含表数量） |
-| `storefs_iceberg_list_tables` | 列出命名空间下的表（大小、快照数、最后更新时间） |
+| `storefs_iceberg_list_tables` | 列出命名空间下的表（format version、v3 next-row-id、大小、快照数、最后更新时间） |
 | `storefs_iceberg_get_table` | 获取表详情（location、metadata location、表 UUID） |
-| `storefs_iceberg_get_schema` | 获取表 Schema（字段、类型、是否必填、分区规范） |
-| `storefs_iceberg_list_snapshots` | 列出表的快照历史 |
+| `storefs_iceberg_get_schema` | 获取表 Schema 与元数据（v2/v3：字段默认值 initial-default/write-default/doc、分区规范、sort orders、refs、原生 encryption-keys 只读、properties） |
+| `storefs_iceberg_list_snapshots` | 列出表的快照历史（v2 delete 统计、v3 first-row-id/added-rows/key-id、refs） |
 | `storefs_iceberg_list_commits` | 列出提交历史（head generation、commit ID、writer） |
-| `storefs_iceberg_storage_usage` | 获取各命名空间存储占用（总/数据/元数据字节与文件数） |
+| `storefs_iceberg_storage_usage` | 获取各命名空间与顶层存储占用（data/delete/metadata/total 字节与文件数，含 v2 delete 文件与 v3 Puffin DV 的 delete 分类） |
 | `storefs_iceberg_expire_snapshots` | 过期旧快照（支持 `retain_last`、`dry_run`） |
 | `storefs_iceberg_remove_orphan_files` | 清理孤儿文件（支持 `dry_run`） |
 | `storefs_iceberg_compact_metadata` | 压缩元数据链（支持 `dry_run`） |
-| `storefs_iceberg_query` | 用 SQL 查询表数据（`SELECT col1, col2 FROM ...`，通过 Parquet/Arrow） |
+| `storefs_iceberg_query` | 用 SQL 查询表数据（`SELECT col1, col2 FROM ...`，通过 Parquet/Arrow，自动应用 v2 position/equality deletes 与 v3 DV/Puffin；外部无 StoreFS binding 的 DV 需显式 `storefs.dv.identity-policy=iceberg-stage1` 兼容策略读取） |
+| `storefs_iceberg_delete_vector` | 为 v3 表原生生成 Puffin deletion vector 并原子提交（dry_run 预览；execute 必填 operation_id） |
 
 所有维护工具（`expire_snapshots`、`remove_orphan_files`、`compact_metadata`）均支持 `dry_run: true` 先预览候选再执行。
+
+> `get_schema` / `list_snapshots` / `list_tables` 会展示 v3 元数据字段（`format-version=3`、`next-row-id`、`first-row-id`、`added-rows`、`key-id`、refs、schema 默认值、encryption-keys 等）。`storefs_iceberg_query` 已应用 v2 position/equality deletes 与 v3 DV/Puffin：外部标准 DV 默认 strict 拒绝，需显式设置表属性 `storefs.dv.identity-policy=iceberg-stage1` 以 `Stage1Only` 方式读取（无 StoreFS overwrite 保护）；服务端已提供 `storefs_iceberg_delete_vector`（需 v3 表、dry_run 预览与 execute 的 operation_id；未绑定外部 DV 不会被重新绑定）。
 
 湖仓完整说明见：[湖仓文档](lakehouse_cn.md)。
 

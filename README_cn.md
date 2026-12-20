@@ -54,7 +54,7 @@ StoreFS是一个基于Go语言实现的分布式S3兼容存储系统，采用gos
 - **节点污点标记**：将节点标记为污点（taint）以阻止新数据写入，或重新激活节点——适用于节点维护、磁盘替换或故障排查场景。
 - **事件通知**：基于 Webhook 的桶级别事件通知，当对象创建或删除时自动触发。支持可配置的事件类型、对象键前缀/后缀过滤、HMAC-SHA256 签名验证、指数退避重试，以及原生和 AWS S3 兼容两种负载格式。
 - **目录搜索**：基于 OpenSearch 的全文检索和向量（语义）搜索，覆盖所有存储对象。支持混合搜索、SQL 模式查询、常见文档格式的自动内容提取，以及按权限过滤搜索结果。
-- **湖仓（Iceberg）**：内置基于 Apache Iceberg 的开放格式分析湖仓。提供完整的 Iceberg REST Catalog（命名空间、表、视图、提交、事务）、湖仓维护（快照过期 / 孤儿文件清理 / 元数据压缩）、专属 Web 控制台与 MCP 工具 —— 可直接对接 Apache Spark、Flink、Trino、DuckDB。
+- **湖仓（Iceberg）**：内置基于 Apache Iceberg 的开放格式分析湖仓，支持 **Apache Iceberg table protocol v1/v2/v3**（v2 支持 position/equality delete 文件行级删除；v3 支持 Row Lineage、Schema 默认值、原生加密元数据与 Puffin Deletion Vector）。提供完整的 Iceberg REST Catalog（命名空间、表、视图、提交、事务）、湖仓维护（快照过期 / 孤儿文件清理 / 元数据压缩）、专属 Web 控制台与 MCP 工具 —— 可直接对接 Apache Spark、Flink、Trino、DuckDB。
 - **IAM（身份与访问管理）**：与 AWS IAM 兼容的身份管理 —— 用户、组、策略、角色（含信任策略）、OIDC 身份提供方与账户，支持细粒度 `iam:` action 门控与基于身份策略的 S3 授权。详见 [IAM 文档](docs/iam_cn.md)。
 - **STS（安全令牌服务）**：与 AWS STS 兼容的短时临时凭证签发，通过 `AssumeRole`、`GetSessionToken`、`GetCallerIdentity` 与 `AssumeRoleWithWebIdentity`（OIDC Web 身份联邦）实现，支持会话策略。详见 [STS 文档](docs/sts_cn.md)。
 - **桶日志（Bucket Logging）**：与 S3 兼容的服务器访问日志，将请求记录攒批并作为对象投递到指定日志桶（单桶 `?logging` 或全局开关），支持 Standard（26 字段）与 Journal 两种日志格式、SimplePrefix/PartitionedPrefix 对象 key 与 best-effort 投递。详见 [桶日志文档](docs/bucketlogging_cn.md)。
@@ -563,7 +563,7 @@ StoreFS 内置**湖仓（Lakehouse）**：基于 **Apache Iceberg** 构建的开
 
 ### 主要特性
 
-- **Iceberg REST Catalog**：完整实现 Iceberg v1 REST 规范 —— 命名空间、表、视图、配置、建表、提交、事务；支持多 Catalog 隔离与动态 warehouse 桶解析
+- **Iceberg REST Catalog**：完整实现 Apache Iceberg REST 协议 v1，支持 **Apache Iceberg table protocol v1/v2/v3**（表格式版本 1/2/3）—— 命名空间、表、视图、配置、建表、提交、事务、扫描规划（含 v2 position/equality delete 文件与 v3 Puffin Deletion Vector）；支持多 Catalog 隔离与动态 warehouse 桶解析
 - **湖仓维护**：快照过期、孤儿文件清理、表（元数据）压缩 —— 全部安全设计并支持 `dry_run`
 - **Web 控制台**：专属 Iceberg 配置、表列表与表详情页面
 - **MCP 工具**：通过自然语言管理 catalog、命名空间与表
@@ -572,7 +572,7 @@ StoreFS 内置**湖仓（Lakehouse）**：基于 **Apache Iceberg** 构建的开
 
 湖仓完全由 StoreFS 自身提供：
 
-- **REST Catalog（控制面）**：位于管理端口（`:7946`）的 `/api/iceberg/{catalog}/v1/...`；读操作公开，写操作需 Bearer token
+- **REST Catalog（控制面）**：位于管理端口（`:7946`）的 `/api/iceberg/{catalog}/v1/...`；所有路由都需要 Bearer token（读要求 warehouse 桶 READ，写要求 WRITE），仅 `GET /api/iceberg/health` 公开
 - **对象存储（数据面）**：标准 StoreFS S3 API（`:8901`）存放 Iceberg 元数据（`*.metadata.json`、manifest-list、manifest）与数据（Parquet）文件，位于 warehouse 桶（默认 `lakehouse`）
 - **原生写入路径**：`LazyDispatcherStore` 通过进程内对象层写入 Iceberg 对象，支持动态 warehouse 桶解析
 - **提交引擎**：幂等、恰好一次的提交，原子 CAS 表头切换
