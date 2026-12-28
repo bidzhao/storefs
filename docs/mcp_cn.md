@@ -51,7 +51,7 @@ MCP 服务器是一个轻量级的 Node.js 进程，充当桥梁角色：
 ### 前提条件
 
 - **Node.js >= 18**
-- **StoreFS v0.3.7 及以上版本**
+- **StoreFS v0.6.7 及以上版本**
 - 正在运行的 StoreFS 集群（一个或多个节点）
 - 集群的管理员凭据
 
@@ -188,7 +188,7 @@ PAT 可以绕过 MFA，适用于程序化访问。`storefs_login_with_pat` 工�
 
 ## 功能概览
 
-MCP 服务器提供 **90+ 工具**，分为十二个功能组：
+MCP 服务器提供 **160+ 工具**，分为十二个功能组：
 
 ### 1. 系统工具
 
@@ -324,20 +324,23 @@ ACL 权限：`FULL_CONTROL` | `WRITE` | `READ` | `READ_ACP` | `WRITE_ACP`
 | `storefs_create_task` | 创建任务（通用） |
 | `storefs_create_repair_task` | 创建修复任务 — 修复节点上损坏/丢失的碎片（需 super_admin 权限） |
 | `storefs_create_replacedisk_task` | 创建替换磁盘任务 — 将旧磁盘数据迁移到新磁盘（需 super_admin 权限） |
-| `storefs_create_rebalance_task` | 创建集群容量再平衡任务 — 在 leader 节点运行，无参数（需 super_admin 权限） |
+| `storefs_create_rebalance_task` | 创建集群容量再平衡任务 — 在 leader 节点运行；可选 `dc` 限定源/目标磁盘都在该 DC 内（需 super_admin 权限） |
 | `storefs_create_decommission_task` | 创建节点下线任务 — `nodeName` + 可选 `forceRestore`（源节点离线时使用）（需 super_admin 权限） |
-| `storefs_cancel_task` | 取消运行中的任务 |
+| `storefs_create_cleanup_task` | 创建节点 **Storage Cleanup**（存储清理）任务 — `nodeName`，可选 `mode`（默认 `target_orphans` / `fragment_orphans` / `unknown_report`），可选 `dryRun`（默认 false = 授权 Apply；true = 只读；`unknown_report` 恒只读）（需 super_admin 权限，区别于后台自动 Object GC 服务） |
+| `storefs_cancel_task` | 取消运行中/等待中任务（维护任务等待 Worker 确认退出；旧版本节点跨节点取消 fail-closed 409） |
 | `storefs_force_cancel_task` | 强制取消任务 — 绕过执行节点 liveness 检查（需 super_admin 权限） |
-| `storefs_delete_task` | 删除任务（运行中的任务会先取消） |
+| `storefs_delete_task` | 删除任务（活跃维护任务须先确认 Worker 退出；未消解 `topology_changed` 历史受保护） |
 | `storefs_cleanup_tasks` | 清理过期的已完成/失败任务（需 super_admin 权限） |
 | `storefs_backfill_target_node` | 回填历史任务的 `target_node` 字段（需 super_admin 权限） |
 | `storefs_get_latest_task_by_target_node` | 获取某目标节点最近一次 repair/replacedisk/decommission 任务 |
 
 任务是异步后台操作，在指定节点上执行。使用 `storefs_list_tasks` 监控进度，`storefs_get_task` 查看详情。
 
-> **权限**：`repair`/`replacedisk`/`rebalance`/`decommission` 创建、`force-cancel`、`backfill_target` 均需 `super_admin`。对**离线**源节点执行 decommission 会被拒绝，除非设置 `forceRestore=true`。
+> **权限**：`repair`/`replacedisk`/`rebalance`/`decommission`/`cleanup` 创建、`force-cancel`、`backfill_target` 均需 `super_admin`。对**离线**源节点执行 decommission 会被拒绝，除非设置 `forceRestore=true`。
 
-关于任务系统、修复、替换磁盘、再平衡和节点下线操作的详细文档，请参考[任务系统文档](task_cn.md)。
+> **维护互斥**：`repair`/`replacedisk`/`rebalance`/`decommission` 为集群级单例，与包含 `cleanup` 在内的所有维护任务互斥。`cleanup` 与非 cleanup 维护任务集群级互斥，但不同节点的 `cleanup` 可以并行（同一节点最多一个 cleanup）。`cleanup` 创建还会执行 Rebalance Resume Guard，存在 pending/running rebalance 或未消解 `completed + topology_changed` 历史时返回 409。
+
+关于任务系统、修复、替换磁盘、再平衡、节点下线和存储清理操作的详细文档，请参考[任务系统文档](task_cn.md)。
 
 ### 8. 通知管理工具
 

@@ -11,12 +11,12 @@ StoreFS 提供了一套 RESTful Admin API，用于管理系统的用户、策略
 ### 协议和端口
 
 - **协议**：HTTP（生产环境建议使用 HTTPS）
-- **默认端口**：与 node port 相同（7963）
+- **默认端口**：与 node port 相同（7946）
 - **API 前缀**：`/api`
 
 ### 认证方式
 
-Admin API 使用Http Basic Authentication，需要先通过登录接口获取会话令牌（Session Token）。
+Admin API 使用 Bearer Token 认证（JWT 会话令牌或个人访问令牌 PAT），令牌通过登录接口获取。
 
 ## 已实现的 API 接口
 
@@ -654,8 +654,9 @@ Authorization: Bearer <token>
 ```
 
 **策略类型说明**：
-- `replicas`：副本策略，需要设置 `replicas` 参数
-- `ec`：纠删码策略，需要设置 `dataShards` 和 `parityShards` 参数
+- `replicas`：副本策略，需要设置 `replicas` 参数。写入时至少需要 `N` 个在线且可写的合格节点，且**全部 `N` 个副本写入成功**才算成功。
+- `ec`：纠删码策略，需要设置 `dataShards`（`k`）和 `parityShards`（`m`）。写入时至少需要 `k + m` 个在线且可写的合格节点，且**全部 `k + m` 个 shard 写入成功**才算成功；读取时可容忍最多 `m` 个 shard 缺失/损坏，不代表写入允许部分成功。
+- **写入合格节点范围**：排除离线、`taint`、`removed`、`forgotten`、`decommission` 节点；带非空 `dc` 约束的策略只统计允许 DC 内的节点。
 
 **归属组说明**：
 - `groupId`（可选）：归属组。省略/空表示按调用者默认范围——group_admin 为本组，super_admin 为全局（`"0"`）。
@@ -1425,8 +1426,8 @@ Authorization: Bearer <token>
 **响应**：
 ```json
 {
-  "url": "http://127.0.0.1:7963/mybucket/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&...",
-  "host": "127.0.0.1:7963"
+  "url": "http://127.0.0.1:8901/mybucket/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&...",
+  "host": "127.0.0.1:8901"
 }
 ```
 
@@ -1577,6 +1578,7 @@ Authorization: Bearer <token>
 - 快照**只存在于加载该配置的进程内**，但请求**其他节点时本节点会代理**到该节点的 admin API（转发调用方的 Bearer token，由对端重新校验 `super_admin`）。因此控制台可以在同一个页面查看所有在线节点的启动配置。
 - `404 Not Found` 表示请求的节点不是在线集群成员（或按名字找不到）；`502 Bad Gateway` 表示节点已知但其 admin API 不可达。
 - 若节点启动时未使用配置文件，`configYaml` 为 `""`。
+- 启动配置快照包含 `logging` 配置。运行日志只能通过 `config.yaml` 配置，没有对应的 Admin API 修改接口，修改后需重启节点生效。详见[运行日志文档](logging_cn.md)。
 
 **错误响应**：
 
@@ -2800,15 +2802,17 @@ Iceberg REST Catalog 位于管理端口的 `/api/iceberg/{catalog}/v1/...`。它
 
 本变更适用于：桶配置、ACL、策略、日志、通知、生命周期、对象列举/删除/版本、multipart 上传列举端点。本文档中此前使用 `:id` 的路径现在同样接受桶名称。
 
-### 12. 全局清理与日志配置（Global Cleanup & Logging Configuration）
+### 12. Object GC 与桶日志配置（Object GC & Bucket Logging Configuration）
 
-集群级的对象/桶回收配置与全局 S3 访问日志投递配置。**仅超级管理员（super_admin）**。
+集群级的自动 Object GC（对象/桶回收）配置与全局 S3 访问日志投递配置。**仅超级管理员（super_admin）**。它与任务中心的显式 per-node **Storage Cleanup**（`cleanup`）任务是两回事，见第 13 节。
 
-#### 12.1 对象清理配置（Object Cleanup Configuration）
+#### 12.1 Object GC 配置（自动对象回收）
 
-控制后台清理服务：回收 stale/deleted/failed/interrupted 对象分片，并物理删除软删桶（在对象清空后）。两个服务共用本配置的扫描周期。
+控制后台自动 Object GC 服务：回收 stale/deleted/failed/interrupted 对象分片，并物理删除软删桶（在对象清空后）。两个服务共用本配置的扫描周期。这些服务不是显式的 Storage Cleanup 任务。
 
-##### 12.1.1 获取对象清理配置
+> 接口路径 `/api/object-cleanup/config` 为向后兼容保持不变。节点启动后，自动 Object GC 会等待 5 分钟再开始首次扫描。
+
+##### 12.1.1 获取 Object GC 配置
 
 **URL**：`GET /api/object-cleanup/config`
 
@@ -2834,7 +2838,7 @@ Authorization: Bearer <token>
 | `grace_period` | `24h` | stale/deleted/failed/interrupted 对象保留期 |
 | `pending_timeout` | `48h` | `pending` 对象视为 abandoned 的超时（需大于保留期） |
 
-##### 12.1.2 更新对象清理配置
+##### 12.1.2 更新 Object GC 配置
 
 **URL**：`PUT /api/object-cleanup/config`
 
@@ -2912,9 +2916,11 @@ Content-Type: application/json
 
 ### 13. 任务管理（Task Management）
 
-任务是异步后台维护操作（`repair`、`replacedisk`、`rebalance`、`decommission`）。任务系统、任务生命周期及各任务类型的详细介绍见 [task_cn.md](task_cn.md)；本节覆盖 REST API。
+任务是异步后台维护操作（`repair`、`replacedisk`、`rebalance`、`decommission`、`cleanup`）。任务系统、任务生命周期及各任务类型的详细介绍见 [task_cn.md](task_cn.md)；本节覆盖 REST API。
 
-> **权限**：创建 `repair`/`replacedisk`/`rebalance`/`decommission` 任务需要 `super_admin`。`force-cancel` 与 `backfill_target` 同样需要 `super_admin`。
+> **权限**：创建 `repair`/`replacedisk`/`rebalance`/`decommission`/`cleanup` 任务需要 `super_admin`。`force-cancel` 与 `backfill_target` 同样需要 `super_admin`。
+>
+> 四类非 cleanup 维护任务（`repair`、`replacedisk`、`rebalance`、`decommission`）是集群级单例，与包含 `cleanup` 在内的所有维护任务互斥。`cleanup` 与所有非 cleanup 维护任务集群级互斥，但不同节点的 `cleanup` 可以并行执行（同一节点最多一个 cleanup）。冲突返回 **`409 Conflict`**。
 
 #### 13.1 列出任务类型
 
@@ -2939,6 +2945,19 @@ Content-Type: application/json
       "type": "decommission",
       "description": "将节点上全部片段迁出",
       "paramsSchema": {}
+    },
+    {
+      "type": "cleanup",
+      "description": "清理旧 boot 迁移目标或孤儿 fragment（默认 Apply；dryRun=true 或 unknown_report 只读）",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "nodeName": { "type": "string" },
+          "mode": { "type": "string", "enum": ["target_orphans", "fragment_orphans", "unknown_report"], "default": "target_orphans" },
+          "dryRun": { "type": "boolean", "default": false }
+        },
+        "required": ["nodeName"]
+      }
     }
   ]
 }
@@ -2957,7 +2976,7 @@ Content-Type: application/json
 | `status` | 按状态过滤：`pending`/`running`/`completed`/`failed`/`cancelled` |
 | `type` | 按任务类型过滤 |
 | `nodeName` | 按执行节点过滤 |
-| `targetNode` | 仅返回指定目标节点**最近一次** `repair`/`replacedisk`/`decommission` 任务（ORDER BY `created_at DESC, id DESC LIMIT 1）。供 NodeList 页面展示每节点任务历史。 |
+| `targetNode` | 仅返回指定目标节点**最近一次** `repair`/`replacedisk`/`decommission` 任务（ORDER BY `created_at DESC, id DESC LIMIT 1`）。供 NodeList 页面展示每节点任务历史。 |
 
 **响应**：
 ```json
@@ -3030,8 +3049,14 @@ Content-Type: application/json
 |---|---|---|
 | `repair` | `node`（必填）、`disk`（可选） | 修复节点/磁盘上损坏或缺失的片段。 |
 | `replacedisk` | `oldDiskPath`、`newDiskPath`、`nodeName` | 将数据从旧盘迁移到新盘。 |
-| `rebalance` | 无 | 跨集群平衡磁盘占用。在 raft leader 上运行。 |
+| `rebalance` | `dc`（可选 string） | 跨集群平衡磁盘占用。在 raft leader 上运行。`dc` 将源和目标磁盘都限定在该 DC；仅当所有节点未配置 DC 时可省略；`none` 表示未配置 DC 的节点。 |
 | `decommission` | `nodeName`（必填）、`forceRestore`（bool，默认 false） | 将节点上全部片段迁出。若源节点**离线**且未设 `forceRestore=true`，请求返回 **`409 Conflict`**（离线重建必须 `forceRestore=true`）。 |
+| `cleanup` | `nodeName`（必填）、`mode`（`target_orphans` 默认 / `fragment_orphans` / `unknown_report`）、`dryRun`（bool，默认 false） | 清理目标节点旧 boot 迁移目标或孤儿 fragment。`dryRun=false`（默认）对 `target_orphans` / `fragment_orphans` 执行授权删除；`dryRun=true` 只读；`unknown_report` 恒只读报告。拒绝 `apply`/未知/尾随字段。 |
+
+**创建错误**：
+- `400 Bad Request`：参数无效 / cleanup 严格参数校验失败。
+- `409 Conflict`：维护冲突（任意节点存在非 cleanup 维护任务，或同一节点已有 cleanup 任务）；cleanup 目标节点离线/decommission/removed；存在 pending/running rebalance 或未消解 `completed + topology_changed` 历史（Resume Guard）；协调不确定。
+- `403 Forbidden`：非 `super_admin` 创建维护任务。
 
 **响应**：
 ```json
@@ -3060,7 +3085,7 @@ Content-Type: application/json
 }
 ```
 
-**行为**：若执行节点状态为 `Unknown`/`Offline`，普通取消会被拒绝；此时应使用 force-cancel（13.6）。
+**行为**：维护任务取消会先通知执行器并等待 Worker 实际退出确认，确认后才释放维护互斥；超时或无法确认不算退出。若执行节点为 `Unknown`/`Offline`，跨节点取消 fail-closed 且任务保持 running；仅在确认节点不可恢复后才使用 `force-cancel`（13.6）。跨节点取消旧版本（pre-Step-2）节点时，因实例绑定内部端点不可用返回 **`409 Conflict`**，不回退旧的公开取消路径。Worker 未确认退出同样返回 **`409 Conflict`**。
 
 #### 13.6 强制取消任务
 
@@ -3090,7 +3115,7 @@ Content-Type: application/json
 }
 ```
 
-**注意**：运行中的任务会先被取消再删除。
+**注意**：运行中的任务会先取消，并且必须确认 Worker 实际退出后才删除。若取消/Worker 退出未确认、任务仍为活跃维护任务，或删除尚未消解 `completed + topology_changed` 的 rebalance 历史记录，返回 **`409 Conflict`**。
 
 #### 13.8 清理过期任务
 
@@ -3111,6 +3136,8 @@ Content-Type: application/json
 }
 ```
 
+**注意**：仅删除终态任务；尚未消解 Resume 意图的 `completed + topology_changed` rebalance 记录会保留（protected history），因此返回数量可能小于旧终态任务总数。
+
 #### 13.9 回填目标节点（历史数据迁移）
 
 **URL**：`POST /api/tasks/backfill_target`
@@ -3128,6 +3155,8 @@ Content-Type: application/json
 - 需要 `super_admin` 角色。
 - 通过解析历史 `repair`/`replacedisk`/`decommission` 任务的 `params` 回填 `target_node` 列（幂等 —— 仅填充 `target_node IS NULL` 的行）。
 - `filled` = 已回填的任务数；`blocked` = 参数无法解析的任务数。
+
+本变更适用于：桶配置、ACL、通知、生命周期、对象列举/删除/版本、multipart 上传列举端点。本文档中此前使用 `:id` 的路径现在同样接受桶名称。
 
 ## 错误响应格式
 
@@ -3153,12 +3182,12 @@ Content-Type: application/json
 
 ```bash
 # 登录
-curl -X POST http://127.0.0.1:7963/api/auth/login \
+curl -X POST http://127.0.0.1:7946/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"admin123"}'
 
 # 获取用户列表（使用登录返回的 token）
-curl -X GET http://127.0.0.1:7963/api/users \
+curl -X GET http://127.0.0.1:7946/api/users \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -3166,7 +3195,7 @@ curl -X GET http://127.0.0.1:7963/api/users \
 
 ```javascript
 // 登录
-const response = await fetch('http://127.0.0.1:7963/api/auth/login', {
+const response = await fetch('http://127.0.0.1:7946/api/auth/login', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -3181,7 +3210,7 @@ const data = await response.json();
 const token = data.token;
 
 // 获取用户列表
-const usersResponse = await fetch('http://127.0.0.1:7963/api/users', {
+const usersResponse = await fetch('http://127.0.0.1:7946/api/users', {
   headers: {
     'Authorization': `Bearer ${token}`
   }

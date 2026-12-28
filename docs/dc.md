@@ -85,7 +85,33 @@ When creating or updating a policy, StoreFS validates that enough nodes exist in
 - **Multiple DCs**: checks against the sum of all listed DCs' configured nodes.
 - The check uses **configured node count** (includes taint/offline nodes), not just active ones.
 
-If the policy requires `N` replicas/shards but fewer than `N` nodes are available in the allowed DCs, policy creation is rejected with a `400` error. (A policy's placement fields — `type`/`dc`/`replicas`/`dataShards`/`parityShards` — are immutable after creation, so this redundancy check only applies at create time.)
+If the policy requires `N` replicas/shards but fewer than `N` nodes are available in the allowed DCs, policy creation is rejected with a `400` error. (A policy's placement fields — `type`/`dc`/`replicas`/`dataShards`/`parityShards` — are immutable after creation, so this redundancy check only applies at create time.) **This creation-time check uses configured nodes; runtime writes use a stricter online writable node check described below.**
+
+---
+
+### Write-Time Online Node Requirement and Write Success Semantics
+
+> **Important**: Policy creation checks the configured node count. Object writes perform a stricter runtime check using the currently online, writable nodes. A policy can therefore be created successfully even if a later write fails because too few eligible nodes are available at that time.
+
+An eligible write target must satisfy all of the following:
+
+- It is currently **online** in the active cluster ring (offline or gossip-left nodes do not count).
+- It is **writable**: not `taint`, `removed`, `forgotten`, or `decommission`.
+- It belongs to the policy's allowed DC set when the policy has a non-empty `dc` constraint.
+
+For every fragment write (including PutObject, CopyObject, PostObject, and Multipart UploadPart):
+
+- **Replicas (`replicas = N`)**:
+  - At least `N` online writable eligible nodes are required.
+  - The request selects `N` distinct nodes.
+  - **All `N` replica writes must succeed** for the write to succeed. If any target is offline, fails, or times out, the write fails and already-written fragments are rolled back/cleaned up; there is no partial-success state.
+- **Erasure Coding (`dataShards = k`, `parityShards = m`)**:
+  - At least `k + m` online writable eligible nodes are required.
+  - The request selects `k + m` distinct nodes (one shard per node).
+  - **All `k + m` shard writes must succeed** for the write to succeed. Any shard write failure fails the write and partial fragments are cleaned up.
+  - Read tolerance is different: after the object is committed, reads can tolerate up to `m` missing or corrupt shards via Reed-Solomon reconstruction, but this does **not** allow partial shard success during writes.
+
+If fewer eligible online writable nodes are available in the allowed DCs (or in the cluster for unrestricted policies), the write is rejected without committing the new object. Dynamic node join/leave affects target selection for future writes only; existing data is not migrated automatically, and capacity/distribution imbalance is handled by the `rebalance` task.
 
 ---
 

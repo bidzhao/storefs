@@ -22,6 +22,7 @@
 - [IAM 与 STS](#iam-与-sts)
 - [桶日志](#桶日志)
 - [审计日志](#审计日志)
+- [运行日志](#运行日志)
 - [任务系统](#任务系统)
 - [数据中心（DC）感知](#数据中心dc感知)
 - [快速开始](#快速开始)
@@ -58,6 +59,7 @@ StoreFS是一个基于Go语言实现的分布式S3兼容存储系统，采用gos
 - **IAM（身份与访问管理）**：与 AWS IAM 兼容的身份管理 —— 用户、组、策略、角色（含信任策略）、OIDC 身份提供方与账户，支持细粒度 `iam:` action 门控与基于身份策略的 S3 授权。详见 [IAM 文档](docs/iam_cn.md)。
 - **STS（安全令牌服务）**：与 AWS STS 兼容的短时临时凭证签发，通过 `AssumeRole`、`GetSessionToken`、`GetCallerIdentity` 与 `AssumeRoleWithWebIdentity`（OIDC Web 身份联邦）实现，支持会话策略。详见 [STS 文档](docs/sts_cn.md)。
 - **桶日志（Bucket Logging）**：与 S3 兼容的服务器访问日志，将请求记录攒批并作为对象投递到指定日志桶（单桶 `?logging` 或全局开关），支持 Standard（26 字段）与 Journal 两种日志格式、SimplePrefix/PartitionedPrefix 对象 key 与 best-effort 投递。详见 [桶日志文档](docs/bucketlogging_cn.md)。
+- **运行日志**：统一的运行日志系统，支持按模块设置级别、Console 与滚动文件 Appender、可选缓冲批量写入，以及面向 ELK/Filebeat 的 JSON 输出。详见 [运行日志文档](docs/logging_cn.md)。
 - **DC（数据中心）感知**：为每个节点分配数据中心（`dc`）和机架标签；存储策略可约束副本/EC 分片跨 DC 放置。支持按 DC 的 rebalance、decommission DC 安全校验、以启动配置为准的拓扑（节点 DC/Rack 来自其启动 config）以及按 DC 查询平衡度。详见 [DC 文档](docs/dc_cn.md)。
 
 ### 核心概念
@@ -297,18 +299,23 @@ StoreFS提供了一个基于Vue.js的Web管理控制台，位于`web`目录下�
 
 ### 功能特性
 
-| 功能模块 | 描述                | 截图 |
-|------|-------------------|----------|
-| 用户管理 | 创建/编辑/删除用户，管理访问密钥 | [登录](docs/pics/login.jpg), [用户列表](docs/pics/user.jpg), [组列表](docs/pics/grouplist.jpg), [MFA](docs/pics/mfa.jpg)|
-| 策略管理 | 创建/编辑/删除策略，配置权限规则 | [策略列表](docs/pics/policy.jpg) |
-| 桶管理  | 创建/编辑/删除桶，配置访问策略，开启/关闭加密 | [桶列表](docs/pics/bucket.jpg) |
-| | | [添加桶（版本）](docs/pics/versionBucket.jpg) |
-| 对象管理 | 上传/下载/删除对象，预览文件内容 | [对象列表](docs/pics/object.jpg), [对象信息](docs/pics/objectinfo.jpg) |
-| 版本对象管理 | 上传/下载/删除对象，预览文件内容 | [对象（版本）列表](docs/pics/versionObjectList.jpg), [版本列表](docs/pics/versionList.jpg) |
-| 分块管理 | 完成/取消 | [分块列表](docs/pics/multipart.jpg), [分块信息](docs/pics/partdetail.jpg), [分块分片信息](docs/pics/partfragment.jpg) |
-| 任务管理 | 创建任务，查看 运行中/历史 任务 | [任务列表](docs/pics/tasklist.jpg), [任务详细信息](docs/pics/taskdetail.jpg) |
-| 节点管理 | 查看节点状态，添加/删除节点    | [节点列表](docs/pics/node.jpg) |
-| 国际化  | 切换语言              | [国际化](docs/pics/internationalization.jpg) |
+Web 管理控制台提供 StoreFS 全生命周期的浏览器管理能力：用户、用户组与访问密钥，存储策略与桶管理，对象浏览、上传、版本、对象详情与 Multipart 分块上传，桶 ACL、Bucket Policy、生命周期、日志与事件通知，节点状态、集群均衡与拓扑，维护任务中心，系统配置，IAM/STS、Catalog/Iceberg、审计日志以及中英文界面切换。
+
+### 控制台文档
+
+完整的使用步骤、截图和示例请参阅 Web 控制台文档：
+
+- [控制台总览](docs/console/console-overview_cn.md) — 入口、界面布局、角色权限、导航与文档索引
+- [账号与登录](docs/console/console-account_cn.md) — 登录、密码、MFA、AccessKey 与个人访问令牌
+- [桶与对象](docs/console/console-buckets-objects_cn.md) — 桶列表、对象浏览、上传、对象详情与 Multipart Parts
+- [桶设置](docs/console/console-bucket-settings_cn.md) — 桶 ACL、策略、生命周期、日志与通知
+- [用户与存储策略](docs/console/console-access-control_cn.md) — 存储策略、用户组、用户与传统 AccessKey
+- [IAM 与 STS](docs/console/console-iam_cn.md) — IAM 用户、组、策略、角色、OIDC Provider 及 STS 使用
+- [节点与拓扑](docs/console/console-nodes-topology_cn.md) — 节点列表、DC/Rack 视图、均衡、污点与节点操作
+- [任务中心](docs/console/console-tasks_cn.md) — Rebalance、Repair、ReplaceDisk、Decommission 与 Cleanup 任务
+- [系统配置](docs/console/console-system-config_cn.md) — 生命周期、清理、Catalog、Iceberg、桶日志与 KMS 配置
+- [Catalog 与 Iceberg](docs/console/console-catalog-iceberg_cn.md) — Catalog 搜索、Iceberg Catalog、Namespace、表与维护
+- [审计日志](docs/console/console-audit-logs_cn.md) — 审计日志查询、详情与故障排查
 
 ## 用户角色与用户组
 
@@ -663,6 +670,24 @@ StoreFS 提供完整的审计日志系统，记录集群上所有管理操作和
 ### 文档
 
 详细信息请参考：[审计日志文档](docs/auditlog_cn.md)
+
+## 运行日志
+
+StoreFS 提供统一的运行日志系统，支持 Console 与滚动文件 Appender、按模块设置日志级别、可选缓冲批量写入，以及面向 ELK/Filebeat 的可选 JSON 输出。运行日志用于记录进程、存储和后台任务行为，与用于合规审计 API 操作的审计日志相互独立。
+
+### 主要特性
+
+- **日志级别**：`trace`、`debug`、`info`、`warn`、`error`、`fatal`，全局默认 `info`。
+- **按模块级别**：支持点分模块名，例如 `store.fallback: debug`，并按最长前缀继承父级级别。
+- **Appender**：Console（`stdout`/`stderr`，text 或 JSON）和滚动文件 Appender。
+- **滚动文件**：本地时间每天 0 点滚动、大小阈值滚动、备份保留、gzip 压缩以及崩溃安全保护恢复。
+- **路由**：通过 `loggers_config` 为 root 或特定 logger 指定 Appender。
+- **缓冲写入**：可选全局 `logging.buffer` 合并批量写入，减少 syscall 开销。
+- **默认安全行为**：`cluster.node` 下完全不配置 `logging:` 时，日志以 `info` 级别输出到 stderr，不创建任何文件或目录。
+
+### 文档
+
+详细配置示例、模块列表与 ELK 接入方式请参考：[运行日志文档](docs/logging_cn.md)。
 
 ## 任务系统
 

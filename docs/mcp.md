@@ -51,7 +51,7 @@ The MCP server is a lightweight Node.js process that acts as a bridge:
 ### Prerequisites
 
 - **Node.js >= 18**
-- **StoreFS v0.3.7 or above**
+- **StoreFS v0.6.7 or above**
 - A running StoreFS cluster (one or more nodes)
 - Admin credentials for the cluster
 
@@ -189,7 +189,7 @@ PATs bypass MFA and work for programmatic access. The `storefs_login_with_pat` t
 
 ## Feature Overview
 
-The MCP server exposes **90+ tools** organized into twelve groups:
+The MCP server exposes **160+ tools** organized into twelve groups:
 
 ### 1. System Tools
 
@@ -205,7 +205,7 @@ The MCP server exposes **90+ tools** organized into twelve groups:
 | `storefs_change_password` | Change current user's password |
 | `storefs_node_config_snapshot` | Show a node's startup `config.yaml` snapshot (captured at process start, never re-read afterwards; credentials masked). super_admin only; works for any online node (requests to peers are proxied) |
 | `storefs_list_node_status` | List all node statuses (taint/decommission/removed) |
-| `storefs_update_node_status` | Update a node's status: `active`/`taint`/`decommission`/`removed` (super_admin only) |
+| `storefs_update_node_status` | Update a node's status: `active`/`taint`/`decommission`/`removed` (super_admin only). Distinct from the automatic background Object GC service. |
 | `storefs_delete_node_status` | Forget a node — delete its status record so it can rejoin as a fresh member (super_admin only; only `removed` nodes can be forgotten) |
 | `storefs_clear_node_cache` | Clear config caches on selected nodes (super_admin only). `nodes` omitted = all online nodes; `types` is a subset of user/policy/bucket/group/notification/all (default `all`) |
 | `storefs_get_topology` | Show each node's DC/Rack topology (DB `node_status` is authoritative, sourced from each node's startup config) |
@@ -323,20 +323,23 @@ Bucket-level features you can configure:
 | `storefs_create_task` | Create a task (generic) |
 | `storefs_create_repair_task` | Create a repair task — repair damaged/missing fragments on a node (super_admin only) |
 | `storefs_create_replacedisk_task` | Create a replace-disk task — migrate data from old disk to new disk (super_admin only) |
-| `storefs_create_rebalance_task` | Create a cluster rebalance task — runs on the leader, no params (super_admin only) |
+| `storefs_create_rebalance_task` | Create a cluster rebalance task — runs on the leader; optional `dc` limits source and target disks to one DC (super_admin only) |
 | `storefs_create_decommission_task` | Create a node decommission task — `nodeName` + optional `forceRestore` for offline sources (super_admin only) |
-| `storefs_cancel_task` | Cancel a running task |
+| `storefs_create_cleanup_task` | Create a per-node **Storage Cleanup** task — `nodeName`, optional `mode` (`target_orphans` default / `fragment_orphans` / `unknown_report`), optional `dryRun` (default false = authorized Apply; true = read-only; `unknown_report` always report-only) (super_admin only; distinct from the automatic Object GC service) |
+| `storefs_cancel_task` | Cancel a running/pending task (maintenance tasks wait for confirmed worker exit; legacy-peer cross-node cancel fails closed with 409) |
 | `storefs_force_cancel_task` | Force-cancel a task — bypasses the node-liveness check (super_admin only) |
-| `storefs_delete_task` | Delete a task (running tasks are cancelled first) |
+| `storefs_delete_task` | Delete a task (active maintenance tasks cancel only after confirmed worker exit; unresolved `topology_changed` history is protected) |
 | `storefs_cleanup_tasks` | Clean up old completed/failed tasks (super_admin only) |
 | `storefs_backfill_target_node` | Backfill `target_node` for historical tasks (super_admin only) |
 | `storefs_get_latest_task_by_target_node` | Get the latest repair/replacedisk/decommission task for a target node |
 
 Tasks are asynchronous background operations running on a specific node. Use `storefs_list_tasks` to monitor progress and `storefs_get_task` for details.
 
-> **Permissions**: `repair`/`replacedisk`/`rebalance`/`decommission` creation, `force-cancel`, and `backfill_target` all require `super_admin`. Decommission of an **offline** source node is rejected unless `forceRestore=true` is set.
+> **Permissions**: `repair`/`replacedisk`/`rebalance`/`decommission`/`cleanup` creation, `force-cancel`, and `backfill_target` all require `super_admin`. Decommission of an **offline** source node is rejected unless `forceRestore=true` is set.
 
-For detailed documentation on the task system, repair, replace-disk, rebalance, and decommission operations, see the [Task System Documentation](task.md).
+> **Maintenance mutex**: `repair`/`replacedisk`/`rebalance`/`decommission` are cluster-wide singletons and mutually exclusive with all maintenance tasks including `cleanup`. `cleanup` tasks are cluster-wide mutually exclusive with non-cleanup maintenance tasks but can run in parallel on different nodes (one cleanup per node). `cleanup` creation also runs the Rebalance Resume Guard and rejects pending/running rebalance or unresolved `completed + topology_changed` history with 409.
+
+For detailed documentation on the task system, repair, replace-disk, rebalance, decommission, and storage cleanup operations, see the [Task System Documentation](task.md).
 
 ### 8. Notification Management Tools
 

@@ -23,6 +23,7 @@
 - [IAM & STS](#iam--sts)
 - [Bucket Logging](#bucket-logging)
 - [Audit Log](#audit-log)
+- [Runtime Logging](#runtime-logging)
 - [Task System](#task-system)
 - [Data Center (DC) Awareness](#data-center-dc-awareness)
 - [Quick Start](#quick-start)
@@ -59,6 +60,7 @@ This project uses Claude Code to automatically generate all codes and documentat
 - **IAM (Identity and Access Management)**: AWS-IAM-compatible identity management — users, groups, policies, roles (with trust policies), OIDC identity providers, and accounts — with fine-grained `iam:` action gating and identity-policy-driven S3 authorization. See [IAM Documentation](docs/iam.md).
 - **STS (Security Token Service)**: AWS-STS-compatible issuance of short-lived temporary credentials via `AssumeRole`, `GetSessionToken`, `GetCallerIdentity`, and `AssumeRoleWithWebIdentity` (OIDC web identity federation), including session policies. See [STS Documentation](docs/sts.md).
 - **Bucket Logging**: S3-compatible server access logging that batches request records and delivers them as objects into a designated logging bucket (per-bucket `?logging` or a global switch), with Standard (26-field) and Journal log formats, SimplePrefix/PartitionedPrefix object keys, and best-effort delivery. See [Bucket Logging Documentation](docs/bucketlogging.md).
+- **Runtime Logging**: Unified leveled runtime logging with per-module levels, console and rolling-file appenders, optional buffering, and optional JSON output for ELK/Filebeat. See [Runtime Logging Documentation](docs/logging.md).
 - **DC Awareness**: Assign each node a data center (`dc`) and rack label; storage policies constrain where replicas/EC shards are placed across DCs. Supports per-DC rebalance, decommission DC-safety checks, config-driven topology (each node's DC/Rack comes from its startup config), and per-DC balance queries. See [DC Documentation](docs/dc.md).
 
 ### Core Concepts
@@ -297,18 +299,23 @@ Visit `http://localhost:7946/console` with the default administrator account:
 
 ### Features
 
-| Function Module | Description | Screenshot |
-|----------------|-------------|---------------------|
-| User Management | Create/edit/delete users, manage access keys | [Login](docs/pics/login.jpg), [UserList](docs/pics/user.jpg), [GroupList](docs/pics/grouplist.jpg), [MFA](docs/pics/mfa.jpg) |
-| Policy Management | Create/edit/delete policies, configure permission rules | [PolicyList](docs/pics/policy.jpg) |
-| Bucket Management | Create/edit/delete buckets, configure access policies, toggle encryption on/off | [BucketList](docs/pics/bucket.jpg) |
-| | | [CreateVersionBucket](docs/pics/versionBucket.jpg) |
-| Object Management | Upload/download/delete objects, preview file contents | [ObjectList](docs/pics/object.jpg), [ObjectInfo](docs/pics/objectinfo.jpg) |
-| Object Versioning Management | Upload/download/delete objects, preview file contents | [ObjectVersionList](docs/pics/versionObjectList.jpg), [VersionList](docs/pics/versionList.jpg) |
-| Multipart Management | Complete/abort | [MultipartList](docs/pics/multipart.jpg), [MultipartInfo](docs/pics/partdetail.jpg), [MultipartFragmentInfo](docs/pics/partfragment.jpg) |
-| Task Management | Create task, Active/history task list | [TaskList](docs/pics/tasklist.jpg), [TaskDetail](docs/pics/taskdetail.jpg) |
-| Node Management | View node status, Taint/active nodes | [NodeList](docs/pics/node.jpg) |
-| Internationalization | Switch languages | [Internationalization](docs/pics/internationalization.jpg) |
+The Web Admin Console provides browser-based management for the full StoreFS lifecycle: users, groups and access keys; storage policies and buckets; object browsing, upload, versions, object detail and multipart uploads; bucket ACL, policy, lifecycle, logging and notifications; nodes, disk balance and topology; maintenance tasks; system configuration; IAM/STS, Catalog/Iceberg, audit logs, and Chinese/English UI switching.
+
+### Console Documentation
+
+For complete step-by-step instructions, screenshots, and examples, see the Web Console documentation:
+
+- [Console Overview](docs/console/console-overview.md) — entry, layout, roles, navigation and documentation map
+- [Account & Login](docs/console/console-account.md) — login, password, MFA, AccessKeys and Personal Access Tokens
+- [Buckets & Objects](docs/console/console-buckets-objects.md) — bucket list, object browsing, upload, object detail and multipart parts
+- [Bucket Settings](docs/console/console-bucket-settings.md) — bucket ACL, policy, lifecycle, logging and notifications
+- [Users & Policies](docs/console/console-access-control.md) — storage policies, groups, users and legacy AccessKeys
+- [IAM & STS](docs/console/console-iam.md) — IAM users, groups, policies, roles, OIDC providers and STS usage
+- [Nodes & Topology](docs/console/console-nodes-topology.md) — node list, DC/rack view, balance, taint and node operations
+- [Task Center](docs/console/console-tasks.md) — rebalance, repair, replace-disk, decommission and cleanup tasks
+- [System Configuration](docs/console/console-system-config.md) — lifecycle, cleanup, catalog, iceberg, bucket logging and KMS
+- [Catalog & Iceberg](docs/console/console-catalog-iceberg.md) — catalog search, Iceberg catalogs, namespaces, tables and maintenance
+- [Audit Logs](docs/console/console-audit-logs.md) — audit log search, detail and troubleshooting
 
 ## User Roles and Groups
 
@@ -662,6 +669,24 @@ StoreFS provides a comprehensive audit logging system that records all administr
 ### Documentation
 
 For detailed information, please refer to: [Audit Log Documentation](docs/auditlog.md)
+
+## Runtime Logging
+
+StoreFS provides a unified leveled runtime logging system with console and rolling-file appenders, per-module levels, optional buffered writes, and optional JSON output for ELK/Filebeat. Runtime logs describe process, storage, and background-task behavior; they are separate from the Audit Log, which records API operations for compliance.
+
+### Key Features
+
+- **Levels**: `trace`, `debug`, `info`, `warn`, `error`, `fatal`; global default is `info`.
+- **Per-Module Levels**: dotted module names such as `store.fallback: debug` with longest-prefix inheritance.
+- **Appenders**: console (`stdout`/`stderr`, text or JSON) and rolling-file appenders.
+- **Rolling Files**: local-midnight daily rotation, size-based rotation, backup retention, gzip compression, and crash-safe protected recovery.
+- **Routing**: `loggers_config` assigns root or specific logger names to selected appenders.
+- **Buffering**: optional global `logging.buffer` batches writes to reduce syscall overhead.
+- **Default Safe Behavior**: without a `cluster.node.logging` section, logs go to stderr at `info` level and no files or directories are created.
+
+### Documentation
+
+For detailed configuration examples, module list, and ELK integration, see [Runtime Logging Documentation](docs/logging.md).
 
 ## Task System
 

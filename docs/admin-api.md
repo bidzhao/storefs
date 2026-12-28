@@ -11,12 +11,12 @@ StoreFS provides a RESTful Admin API for managing the system's users, policies, 
 ### Protocol and Port
 
 - **Protocol**: HTTP (HTTPS is recommended for production environments)
-- **Default Port**: Same as node port (7963)
+- **Default Port**: Same as node port (7946)
 - **API Prefix**: `/api`
 
 ### Authentication Method
 
-Admin API uses Http Basic Authentication, requiring a session token to be obtained first through the login interface.
+Admin API authenticates requests with a Bearer token (JWT session token or Personal Access Token) obtained through the login endpoint.
 
 ## Implemented API Interfaces
 
@@ -659,8 +659,9 @@ Authorization: Bearer <token>
 ```
 
 **Policy Type Description**:
-- `replicas`: Replica policy, requires setting the `replicas` parameter
-- `ec`: Erasure coding policy, requires setting `dataShards` and `parityShards` parameters
+- `replicas`: Replica policy, requires setting the `replicas` parameter. At write time, at least `N` online writable eligible nodes are required and **all `N` replica writes must succeed**.
+- `ec`: Erasure coding policy, requires setting `dataShards` (`k`) and `parityShards` (`m`). At write time, at least `k + m` online writable eligible nodes are required and **all `k + m` shard writes must succeed**; read-time tolerance for up to `m` missing/corrupt shards does not allow partial write success.
+- **Write-time eligibility**: offline, `taint`, `removed`, `forgotten`, and `decommission` nodes are excluded; for policies with a non-empty `dc` constraint, only nodes in the allowed DCs are counted.
 
 **Group Ownership**:
 - `groupId` (optional): Owning group. Omitted/empty means the caller's default scope — group_admin → own group, super_admin → global (`"0"`).
@@ -1448,8 +1449,8 @@ Authorization: Bearer <token>
 **Response**:
 ```json
 {
-  "url": "http://127.0.0.1:7963/mybucket/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&...",
-  "host": "127.0.0.1:7963"
+  "url": "http://127.0.0.1:8901/mybucket/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&...",
+  "host": "127.0.0.1:8901"
 }
 ```
 
@@ -1620,6 +1621,7 @@ Authorization: Bearer <token>
 - The snapshot **only exists inside the process that loaded the config**, but a request for **any other node is proxied** to that node's admin API (the caller's bearer token is forwarded, and the peer re-verifies `super_admin`). The console can therefore show every online node's startup config from a single page.
 - `404 Not Found` means the requested node is not an online cluster member (or is unreachable by name); `502 Bad Gateway` means the node is known but its admin API could not be reached.
 - `configYaml` is `""` when the node was started without a config file.
+- The startup snapshot includes the `logging` configuration. Runtime logging is configured in `config.yaml` only; there is no Admin API to modify it, and changes take effect after restarting the node. See the [Runtime Logging documentation](logging.md).
 
 **Error responses**:
 
@@ -2869,15 +2871,17 @@ Resolution rules:
 
 This change applies to: bucket config, ACL, policy, logging, notification, lifecycle, object listing/deletion/versions, and multipart upload listing endpoints. Endpoint paths in this document that previously showed `:id` now also accept a bucket name.
 
-### 12. Global Cleanup & Logging Configuration
+### 12. Object GC & Bucket Logging Configuration
 
-Cluster-wide configuration for object/bucket garbage collection and for global S3 access-log delivery. **Super admin only.**
+Cluster-wide configuration for automatic Object GC (object/bucket garbage collection) and global S3 access-log delivery. **Super admin only.** This is separate from the explicit per-node **Storage Cleanup** task (`cleanup`); see Section 13.
 
-#### 12.1 Object Cleanup Configuration
+#### 12.1 Object GC Configuration (Automatic Cleanup)
 
-Controls the background cleanup services that reclaim stale, deleted, failed, or interrupted object fragments, and that physically delete soft-deleted buckets (after their objects are cleared). The scanner interval is shared by both services.
+Controls the automatic Object GC services that reclaim stale, deleted, failed, or interrupted object fragments, and that physically delete soft-deleted buckets (after their objects are cleared). The scanner interval is shared by both services. These are background services, not the explicit Storage Cleanup task.
 
-##### 12.1.1 Get Object Cleanup Config
+> The endpoint path `/api/object-cleanup/config` is kept for backward compatibility. Automatic Object GC waits 5 minutes after node startup before its first scan.
+
+##### 12.1.1 Get Object GC Config
 
 **URL**: `GET /api/object-cleanup/config`
 
@@ -2903,7 +2907,7 @@ Authorization: Bearer <token>
 | `grace_period` | `24h` | Retention period for stale/deleted/failed/interrupted objects |
 | `pending_timeout` | `48h` | Timeout before a `pending` object is treated as abandoned (must be greater than the retention period) |
 
-##### 12.1.2 Update Object Cleanup Config
+##### 12.1.2 Update Object GC Config
 
 **URL**: `PUT /api/object-cleanup/config`
 
@@ -2981,9 +2985,11 @@ Content-Type: application/json
 
 ### 13. Task Management
 
-Tasks are asynchronous background maintenance operations (`repair`, `replacedisk`, `rebalance`, `decommission`). The task system, task lifecycle, and each task type are documented in detail in [task.md](task.md); this section covers the REST API.
+Tasks are asynchronous background maintenance operations (`repair`, `replacedisk`, `rebalance`, `decommission`, `cleanup`). The task system, task lifecycle, and each task type are documented in detail in [task.md](task.md); this section covers the REST API.
 
-> **Permissions**: Creating `repair`/`replacedisk`/`rebalance`/`decommission` tasks requires `super_admin`. `force-cancel` and `backfill_target` also require `super_admin`.
+> **Permissions**: Creating `repair`/`replacedisk`/`rebalance`/`decommission`/`cleanup` tasks requires `super_admin`. `force-cancel` and `backfill_target` also require `super_admin`.
+>
+> The four non-cleanup maintenance task types (`repair`, `replacedisk`, `rebalance`, `decommission`) are cluster-wide singletons and are mutually exclusive with every maintenance task, including `cleanup`. `cleanup` tasks are cluster-wide mutually exclusive with non-cleanup maintenance tasks, but multiple `cleanup` tasks may run in parallel on different nodes (at most one cleanup per node). Conflicts return **`409 Conflict`**.
 
 #### 13.1 List Task Types
 
@@ -3013,6 +3019,19 @@ Authorization: Bearer <token>
       "type": "decommission",
       "description": "Migrate all fragments off a node",
       "paramsSchema": {}
+    },
+    {
+      "type": "cleanup",
+      "description": "Clean old-boot migration targets or orphan fragments (default Apply; dryRun=true or unknown_report read-only)",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "nodeName": { "type": "string" },
+          "mode": { "type": "string", "enum": ["target_orphans", "fragment_orphans", "unknown_report"], "default": "target_orphans" },
+          "dryRun": { "type": "boolean", "default": false }
+        },
+        "required": ["nodeName"]
+      }
     }
   ]
 }
@@ -3114,8 +3133,14 @@ Content-Type: application/json
 |---|---|---|
 | `repair` | `node` (required), `disk` (optional) | Repair damaged/missing fragments on a node or disk. |
 | `replacedisk` | `oldDiskPath`, `newDiskPath`, `nodeName` | Migrate data from an old disk to a new one. |
-| `rebalance` | none | Balance disk occupancy across the cluster. Runs on the raft leader. |
+| `rebalance` | `dc` (optional string) | Balance disk occupancy across the cluster. Runs on the raft leader. `dc` limits both source and target disks to that DC; omit only when all nodes have no DC configured; `none` means unconfigured-DC nodes. |
 | `decommission` | `nodeName` (required), `forceRestore` (bool, default false) | Migrate all fragments off a node. If the source node is **offline** and `forceRestore` is not `true`, the request is rejected with **`409 Conflict`** (rebuild from other nodes requires `forceRestore=true`). |
+| `cleanup` | `nodeName` (required), `mode` (`target_orphans` default / `fragment_orphans` / `unknown_report`), `dryRun` (bool, default false) | Clean old-boot migration targets or orphan fragments on the target node. Default `dryRun=false` performs authorized deletion for `target_orphans` and `fragment_orphans`; `dryRun=true` is read-only; `unknown_report` is always report-only. Unknown/trailing fields and `apply` are rejected. |
+
+**Create errors**:
+- `400 Bad Request`: invalid params / strict cleanup params.
+- `409 Conflict`: maintenance conflict (non-cleanup maintenance active anywhere, or another cleanup active on the same node); cleanup target node offline/decommission/removed; pending/running rebalance or unresolved `completed + topology_changed` rebalance intent (Resume Guard); uncertain resume coordination.
+- `403 Forbidden`: non-`super_admin` creating a maintenance task.
 
 **Response**:
 ```json
@@ -3149,7 +3174,7 @@ Authorization: Bearer <token>
 }
 ```
 
-**Behavior**: If the execution node is `Unknown`/`Offline`, a normal cancel is rejected; use `force-cancel` (13.6) instead.
+**Behavior**: Cancellation of maintenance tasks first signals the worker and waits for confirmed worker exit before releasing the maintenance mutex; a timeout or unconfirmed exit is **not** treated as exit. If the execution node is `Unknown`/`Offline`, remote cancel fails closed and the task stays running; use `force-cancel` (13.6) only after confirming the node is unrecoverable. A cross-node cancel to a legacy pre-Step-2 node (instance-bound internal endpoint unavailable) fails closed with **`409 Conflict`** and does not fall back to the legacy cancel path. Unconfirmed worker exit also returns **`409 Conflict`**.
 
 #### 13.6 Force-Cancel Task
 
@@ -3189,7 +3214,7 @@ Authorization: Bearer <token>
 }
 ```
 
-**Note**: A running task is cancelled before deletion.
+**Note**: A running task is cancelled before deletion, but only after worker exit is confirmed. Deletion returns **`409 Conflict`** if cancel/worker exit is unconfirmed, if the task is still active maintenance, or when deleting a `completed + topology_changed` rebalance record whose intent is still unresolved (protected history).
 
 #### 13.8 Clean Up Old Tasks
 
@@ -3207,6 +3232,8 @@ Content-Type: application/json
   "days": 90
 }
 ```
+
+**Note**: Only terminal tasks are removed. `completed + topology_changed` rebalance records with an unresolved resume intent are retained (protected history), so the returned count may be lower than the number of old terminal rows.
 
 **Response**:
 ```json
@@ -3263,12 +3290,12 @@ Common HTTP status codes:
 
 ```bash
 # Login
-curl -X POST http://127.0.0.1:7963/api/auth/login \
+curl -X POST http://127.0.0.1:7946/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"admin123"}'
 
 # Get user list (using token from login)
-curl -X GET http://127.0.0.1:7963/api/users \
+curl -X GET http://127.0.0.1:7946/api/users \
   -H "Authorization: Bearer <token>"
 ```
 
@@ -3276,7 +3303,7 @@ curl -X GET http://127.0.0.1:7963/api/users \
 
 ```javascript
 // Login
-const response = await fetch('http://127.0.0.1:7963/api/auth/login', {
+const response = await fetch('http://127.0.0.1:7946/api/auth/login', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -3291,7 +3318,7 @@ const data = await response.json();
 const token = data.token;
 
 // Get user list
-const usersResponse = await fetch('http://127.0.0.1:7963/api/users', {
+const usersResponse = await fetch('http://127.0.0.1:7946/api/users', {
   headers: {
     'Authorization': `Bearer ${token}`
   }

@@ -1190,7 +1190,15 @@ Content-Length: 0
 **错误响应**：
 - 404 Not Found：桶不存在
 - 403 Forbidden：无权限
-- 500 Internal Server Error：内部错误
+- 500 Internal Server Error：内部错误，包括桶存储策略所需在线可写节点不足或目标 fragment 写入失败
+
+**存储策略写入要求**：
+每次 fragment 写入都遵循桶绑定的存储策略：
+
+- `replicas = N`：至少需要 `N` 个**在线且可写**的合格节点，且**全部 `N` 个副本都写入成功**才算成功。
+- 纠删码（`dataShards = k`，`parityShards = m`）：至少需要 `k + m` 个**在线且可写**的合格节点，且**全部 `k + m` 个 shard 都写入成功**才算成功。读取阶段可容忍最多 `m` 个 shard 缺失/损坏，但这不会放宽写入阶段“全部成功”的要求。
+- 离线、`taint`、`removed`、`forgotten`、`decommission` 节点不能作为写入目标；带非空 `dc` 约束的策略只统计允许 DC 内的节点。
+- 上述要求适用于 PutObject、CopyObject、PostObject 以及 Multipart UploadPart 的 fragment 写入。如果合格节点不足或任意目标写入失败，本次写入失败并清理已写 fragment（PutObject 返回 HTTP 500）。
 
 #### 2.4 下载对象（GetObject）
 

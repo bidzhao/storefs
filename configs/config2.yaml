@@ -25,7 +25,37 @@ cluster:
     s3:
       host: "node2"
       port: 8901
+
   seeds:
     - node1:7946
     - node2:7946
     - node3:7946
+
+# Runtime logging. Omit the section to use info level + console(stderr) without files.
+logging:
+  level: info
+  buffer:
+    enabled: false
+    size: 64KB
+    flush_interval: 200ms
+    flush_on_error: true
+  modules:
+    store: info
+  appenders:
+    console:
+      type: console
+      stream: stderr
+      format: text
+    file:
+      type: file
+      # Relative path resolves against the binary directory; absolute paths work too.
+      path: logs/storefs.log
+      format: text
+      daily: true
+      max_size: 100MB
+      max_backups: 14
+      max_age: 7d
+      compress: true
+  loggers_config:
+    root:
+      appenders: [console, file]
