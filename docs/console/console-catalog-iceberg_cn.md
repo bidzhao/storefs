@@ -9,7 +9,7 @@
 
 ## 2. Catalog 搜索
 
-![Catalog 搜索](../pic/console/10-catalog-search_cn.jpg)
+![Catalog 搜索](../pics/console/10-catalog-search_cn.jpg)
 
 从顶部导航进入 **Catalog**（`/console/catalog`）。
 
@@ -25,7 +25,7 @@ OpenSearch 不可达或尚未索引对象时，搜索会返回空结果/错误�
 
 ## 3. Iceberg 概览
 
-![Iceberg 概览](../pic/console/10-iceberg-overview_cn.jpg)
+![Iceberg 概览](../pics/console/10-iceberg-overview_cn.jpg)
 
 从顶部导航进入 **Iceberg**（`/console/iceberg`）。
 
@@ -38,7 +38,7 @@ OpenSearch 不可达或尚未索引对象时，搜索会返回空结果/错误�
 
 ## 4. 创建 Catalog
 
-![创建 Catalog 弹窗](../pic/console/10-iceberg-create-catalog_cn.jpg)
+![创建 Catalog 弹窗](../pics/console/10-iceberg-create-catalog_cn.jpg)
 
 点击 **Create Catalog**，填写：
 
@@ -49,7 +49,7 @@ OpenSearch 不可达或尚未索引对象时，搜索会返回空结果/错误�
 
 ## 5. Namespace 与 Table
 
-![Iceberg 表列表](../pic/console/10-iceberg-tables_cn.jpg)
+![Iceberg 表列表](../pics/console/10-iceberg-tables_cn.jpg)
 
 在概览页点击某个 Namespace 行的 **Tables**，进入表列表。列表展示表名、格式版本、next row ID（v3）、大小、状态、Snapshot 数、最后更新时间和 metadata 位置。
 
@@ -59,7 +59,7 @@ OpenSearch 不可达或尚未索引对象时，搜索会返回空结果/错误�
 
 ## 6. 表详情
 
-![Iceberg 表详情](../pic/console/10-iceberg-table-detail_cn.jpg)
+![Iceberg 表详情](../pics/console/10-iceberg-table-detail_cn.jpg)
 
 表详情页（`/iceberg/namespaces/:ns/tables/:table?catalog=:catalog`）展示：
 

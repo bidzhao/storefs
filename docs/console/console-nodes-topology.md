@@ -4,7 +4,7 @@
 
 ## 1. Node list overview
 
-![Node list - all nodes](../pic/console/07-node-list-all_en.jpg)
+![Node list - all nodes](../pics/console/07-node-list-all_en.jpg)
 
 Open **Node List** from the top navigation (`/console/nodes`). The page contains:
 
@@ -15,13 +15,13 @@ Open **Node List** from the top navigation (`/console/nodes`). The page contains
 
 Click a node name to open its **startup config snapshot** dialog:
 
-![Node config snapshot](../pic/console/07-node-config-dialog_en.jpg)
+![Node config snapshot](../pics/console/07-node-config-dialog_en.jpg)
 
 The dialog displays the `config.yaml` snapshot captured when the node process started, with sensitive credentials masked. The snapshot is **not re-read from disk** when you click; restart the node to refresh it.
 
 ## 2. Group by DC view
 
-![Node list - grouped by DC](../pic/console/07-node-list-dc_en.jpg)
+![Node list - grouped by DC](../pics/console/07-node-list-dc_en.jpg)
 
 Click **Group by DC** to organize nodes as DC → Rack → Node. Each DC header shows:
 
@@ -52,7 +52,7 @@ Related statuses:
 
 Select one or more nodes with the table checkboxes, then click **Clear Cache**:
 
-![Clear cache dialog](../pic/console/07-node-clear-cache_en.jpg)
+![Clear cache dialog](../pics/console/07-node-clear-cache_en.jpg)
 
 The dialog lists target nodes and checkboxes for cache types: **User**, **Policy**, **Bucket**, **Group**, **Notification**. Select the required caches and click **Confirm**. The request is sent to all selected nodes and the result is reported per node. Use this when configuration changes (users, policies, buckets, groups, notifications) do not appear immediately on peer nodes.
 

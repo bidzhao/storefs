@@ -6,7 +6,7 @@
 
 ## 1. Lifecycle scanner config
 
-![Lifecycle config](../pic/console/09-lifecycle-config_en.jpg)
+![Lifecycle config](../pics/console/09-lifecycle-config_en.jpg)
 
 Open **System Config → Lifecycle** (`/system-config/lifecycle`). Configure the background lifecycle scanner:
 
@@ -18,7 +18,7 @@ Lifecycle rules themselves are configured per bucket (see [Bucket settings](cons
 
 ## 2. Object GC config (automatic object cleanup)
 
-![Cleanup config](../pic/console/09-cleanup-config_en.jpg)
+![Cleanup config](../pics/console/09-cleanup-config_en.jpg)
 
 Open **System Config → Object GC Config** (`/system-config/cleanup`). This controls the automatic Object GC service for unreachable objects and soft-deleted bucket reclaim:
 
@@ -32,7 +32,7 @@ Click **Save**. Keep Pending Timeout large enough for slow large-object uploads.
 
 ## 3. Catalog config
 
-![Catalog config](../pic/console/09-catalog-config_en.jpg)
+![Catalog config](../pics/console/09-catalog-config_en.jpg)
 
 Open **System Config → Catalog** (`/system-config/catalog`). The page configures full-text/vector Catalog search:
 
@@ -45,7 +45,7 @@ Catalog search requires a reachable OpenSearch service and indexes; saving confi
 
 ## 4. Iceberg config
 
-![Iceberg config](../pic/console/09-iceberg-config_en.jpg)
+![Iceberg config](../pics/console/09-iceberg-config_en.jpg)
 
 Open **System Config → Iceberg** (`/system-config/iceberg`). Configure the Iceberg lakehouse feature:
 
@@ -62,7 +62,7 @@ Click **Save**. Enabling Iceberg makes the **Iceberg** top menu available. Catal
 
 ## 5. Bucket logging global config
 
-![Bucket logging config](../pic/console/09-bucket-logging-config_en.jpg)
+![Bucket logging config](../pics/console/09-bucket-logging-config_en.jpg)
 
 Open **System Config → Bucket Logging** (`/system-config/bucket-logging`). Configure global S3 access logging defaults:
 
@@ -75,7 +75,7 @@ Per-bucket logging (source bucket → target bucket/prefix) is enabled from the 
 
 ## 6. KMS configs
 
-![KMS configs](../pic/console/09-kms-configs_en.jpg)
+![KMS configs](../pics/console/09-kms-configs_en.jpg)
 
 Open **System Config → KMS → KMS Configs** (`/system-config/kms/configs`). The list shows config name, description, provider, endpoint, creation time, and actions (**Test Connection**, **Edit**, **Delete**).
 
@@ -89,7 +89,7 @@ KMS is required for SSE-KMS buckets and keys. If KMS is unavailable, SSE-KMS req
 
 ## 7. KMS keys
 
-![KMS keys](../pic/console/09-kms-keys_en.jpg)
+![KMS keys](../pics/console/09-kms-keys_en.jpg)
 
 Open **System Config → KMS → KMS Keys** (`/system-config/kms/keys`). The list shows key ID, alias, group, status, provider, creation time, and actions.
 

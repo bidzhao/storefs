@@ -12,7 +12,7 @@ StoreFS Web Admin Console 是 StoreFS 集群的浏览器管理界面，用来管
 
 ## 2. 界面布局
 
-![控制台总览](../pic/console/01-overview-home_cn.jpg)
+![控制台总览](../pics/console/01-overview-home_cn.jpg)
 
 控制台主要分为四个区域：
 

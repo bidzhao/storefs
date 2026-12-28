@@ -8,7 +8,7 @@ The **Audit Log** top-menu item appears only when the cluster has audit logging 
 
 ## 2. Searching audit logs
 
-![Audit logs list](../pic/console/11-audit-list_en.jpg)
+![Audit logs list](../pics/console/11-audit-list_en.jpg)
 
 Open **Audit Log** from the top navigation (`/console/audit-logs`). Use the filters:
 
@@ -21,7 +21,7 @@ Click **Search** to apply the filters; click **Reset** to clear them. The table 
 
 ## 3. Viewing audit detail
 
-![Audit log detail](../pic/console/11-audit-log-detail_en.jpg)
+![Audit log detail](../pics/console/11-audit-log-detail_en.jpg)
 
 Click **Detail** on a row to open the detail dialog. It shows:
 

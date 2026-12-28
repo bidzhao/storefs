@@ -17,7 +17,7 @@ Maintenance rules:
 
 ## 2. Creating a Rebalance task
 
-![Create rebalance task](../pic/console/08-create-rebalance_en.jpg)
+![Create rebalance task](../pics/console/08-create-rebalance_en.jpg)
 
 Choose type `rebalance`. The page automatically reads cluster balance:
 
@@ -27,25 +27,25 @@ Choose type `rebalance`. The page automatically reads cluster balance:
 
 ## 3. Creating a Repair task
 
-![Create repair task](../pic/console/08-create-repair_en.jpg)
+![Create repair task](../pics/console/08-create-repair_en.jpg)
 
 Choose type `repair`, then select a node and optionally a disk. Leaving disk empty repairs all disks on that node. Repair detects and repairs missing/corrupt fragments; orphan fragments (no owner metadata) are detected but **left for the Storage Cleanup task** to remove.
 
 ## 4. Creating a Replace Disk task
 
-![Create replace disk task](../pic/console/08-create-replacedisk_en.jpg)
+![Create replace disk task](../pics/console/08-create-replacedisk_en.jpg)
 
 Choose type `replacedisk`, select the node, then choose the old disk path and new disk path. The task migrates fragments from the old disk to the new one.
 
 ## 5. Creating a Decommission task
 
-![Create decommission task](../pic/console/08-create-decommission_en.jpg)
+![Create decommission task](../pics/console/08-create-decommission_en.jpg)
 
 Choose type `decommission` and select the source node. If the source node is offline, enable `forceRestore` to rebuild fragments from other nodes (slower). When the source is online, the task copies data directly.
 
 ## 6. Creating a Storage Cleanup task
 
-![Create Storage Cleanup task](../pic/console/08-create-cleanup_en.jpg)
+![Create Storage Cleanup task](../pics/console/08-create-cleanup_en.jpg)
 
 Choose type `cleanup`, select the target node, and configure:
 
@@ -64,7 +64,7 @@ Unverified/legacy/unsafe files are retained and reported. Check the result JSON 
 
 ## 7. Active tasks
 
-![Active tasks](../pic/console/08-task-active_en.jpg)
+![Active tasks](../pics/console/08-task-active_en.jpg)
 
 Open **Tasks → Active Tasks** (`/tasks/active`). The list shows pending/running tasks with task name, type, status, node, progress, creation time, and **Cancel Task** for allowed users. Choose a refresh interval (5s/15s/30s/60s or Stop) and use **Refresh** to update immediately.
 
@@ -72,7 +72,7 @@ Click a task name to open the detail dialog. **Cancel Task** asks for confirmati
 
 ## 8. History and task detail
 
-![Task history](../pic/console/08-task-history_en.jpg)
+![Task history](../pics/console/08-task-history_en.jpg)
 
 Open **Tasks → History Tasks** (`/tasks/history`). The page lists completed/failed/cancelled tasks and provides:
 
@@ -82,7 +82,7 @@ Open **Tasks → History Tasks** (`/tasks/history`). The page lists completed/fa
 - **Delete** for terminal tasks
 - **Cleanup Old Tasks** to delete tasks older than a chosen number of days
 
-![Task detail](../pic/console/08-task-detail_en.jpg)
+![Task detail](../pics/console/08-task-detail_en.jpg)
 
 Click a task name to open the detail dialog showing name, type, status, node, progress, times, parameters, result output JSON, and error message (if any). The dedicated detail page is also available at `/tasks/:id`.
 

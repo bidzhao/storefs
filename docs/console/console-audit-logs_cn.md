@@ -8,7 +8,7 @@
 
 ## 2. 查询审计日志
 
-![审计日志列表](../pic/console/11-audit-list_cn.jpg)
+![审计日志列表](../pics/console/11-audit-list_cn.jpg)
 
 从顶部导航进入 **Audit Log**（`/console/audit-logs`），可使用以下筛选条件：
 
@@ -21,7 +21,7 @@
 
 ## 3. 查看审计详情
 
-![审计日志详情](../pic/console/11-audit-log-detail_cn.jpg)
+![审计日志详情](../pics/console/11-audit-log-detail_cn.jpg)
 
 点击某一行的 **Detail** 打开详情弹窗，展示：
 

@@ -6,7 +6,7 @@
 
 ## 1. 生命周期扫描器配置
 
-![生命周期扫描配置](../pic/console/09-lifecycle-config_cn.jpg)
+![生命周期扫描配置](../pics/console/09-lifecycle-config_cn.jpg)
 
 进入 **System Config → Lifecycle**（`/system-config/lifecycle`），配置后台生命周期扫描器：
 
@@ -18,7 +18,7 @@
 
 ## 2. 对象自动回收配置
 
-![清理配置](../pic/console/09-cleanup-config_cn.jpg)
+![清理配置](../pics/console/09-cleanup-config_cn.jpg)
 
 进入 **System Config → 对象自动回收配置**（`/system-config/cleanup`），控制自动对象回收及软删桶回收服务：
 
@@ -32,7 +32,7 @@
 
 ## 3. Catalog 配置
 
-![Catalog 配置](../pic/console/09-catalog-config_cn.jpg)
+![Catalog 配置](../pics/console/09-catalog-config_cn.jpg)
 
 进入 **System Config → Catalog**（`/system-config/catalog`），配置全文/向量搜索服务 Catalog：
 
@@ -45,7 +45,7 @@ Catalog 搜索需要可访问的 OpenSearch 服务和索引；只保存配置不
 
 ## 4. Iceberg 配置
 
-![Iceberg 配置](../pic/console/09-iceberg-config_cn.jpg)
+![Iceberg 配置](../pics/console/09-iceberg-config_cn.jpg)
 
 进入 **System Config → Iceberg**（`/system-config/iceberg`），配置 Iceberg 湖仓功能：
 
@@ -62,7 +62,7 @@ Catalog 搜索需要可访问的 OpenSearch 服务和索引；只保存配置不
 
 ## 5. 桶日志全局配置
 
-![桶日志全局配置](../pic/console/09-bucket-logging-config_cn.jpg)
+![桶日志全局配置](../pics/console/09-bucket-logging-config_cn.jpg)
 
 进入 **System Config → Bucket Logging**（`/system-config/bucket-logging`），配置全局 S3 访问日志默认参数：
 
@@ -75,7 +75,7 @@ Catalog 搜索需要可访问的 OpenSearch 服务和索引；只保存配置不
 
 ## 6. KMS 配置
 
-![KMS 配置列表](../pic/console/09-kms-configs_cn.jpg)
+![KMS 配置列表](../pics/console/09-kms-configs_cn.jpg)
 
 进入 **System Config → KMS → KMS Configs**（`/system-config/kms/configs`）。列表展示配置名、描述、Provider、Endpoint、创建时间，以及 **Test Connection**、**Edit**、**Delete** 操作。
 
@@ -89,7 +89,7 @@ SSE-KMS 桶和密钥依赖 KMS。KMS 不可用时，SSE-KMS 请求会明确失�
 
 ## 7. KMS 密钥
 
-![KMS 密钥列表](../pic/console/09-kms-keys_cn.jpg)
+![KMS 密钥列表](../pics/console/09-kms-keys_cn.jpg)
 
 进入 **System Config → KMS → KMS Keys**（`/system-config/kms/keys`）。列表展示 Key ID、别名、所属组、状态、Provider、创建时间和操作。
 

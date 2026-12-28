@@ -9,7 +9,7 @@
 
 ## 2. Catalog search
 
-![Catalog search](../pic/console/10-catalog-search_en.jpg)
+![Catalog search](../pics/console/10-catalog-search_en.jpg)
 
 Open **Catalog** from the top navigation (`/console/catalog`).
 
@@ -25,7 +25,7 @@ When OpenSearch is not reachable or no objects are indexed, the search returns a
 
 ## 3. Iceberg overview
 
-![Iceberg overview](../pic/console/10-iceberg-overview_en.jpg)
+![Iceberg overview](../pics/console/10-iceberg-overview_en.jpg)
 
 Open **Iceberg** from the top navigation (`/console/iceberg`).
 
@@ -38,7 +38,7 @@ Open **Iceberg** from the top navigation (`/console/iceberg`).
 
 ## 4. Create a catalog
 
-![Create catalog dialog](../pic/console/10-iceberg-create-catalog_en.jpg)
+![Create catalog dialog](../pics/console/10-iceberg-create-catalog_en.jpg)
 
 Click **Create Catalog** and enter:
 
@@ -49,7 +49,7 @@ Click **Confirm**. The catalog is created and becomes selectable in the catalog 
 
 ## 5. Namespaces and tables
 
-![Iceberg tables](../pic/console/10-iceberg-tables_en.jpg)
+![Iceberg tables](../pics/console/10-iceberg-tables_en.jpg)
 
 From the overview, click **Tables** on a namespace row. The table list displays table name, format version, next row ID (for v3), size, status, snapshot count, last updated time, and metadata location.
 
@@ -59,7 +59,7 @@ From the overview, click **Tables** on a namespace row. The table list displays 
 
 ## 6. Table detail
 
-![Iceberg table detail](../pic/console/10-iceberg-table-detail_en.jpg)
+![Iceberg table detail](../pics/console/10-iceberg-table-detail_en.jpg)
 
 The table detail page (`/iceberg/namespaces/:ns/tables/:table?catalog=:catalog`) shows:
 

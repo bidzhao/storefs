@@ -4,7 +4,7 @@
 
 ## 1. 桶列表
 
-![桶列表](../pic/console/03-bucket-list_cn.jpg)
+![桶列表](../pics/console/03-bucket-list_cn.jpg)
 
 从顶部 **Home** 或左侧 **Bucket → Bucket List**（`/console/buckets`）进入桶列表。
 
@@ -16,7 +16,7 @@
 
 ## 2. 创建或编辑桶
 
-![创建桶](../pic/console/03-bucket-create_cn.jpg)
+![创建桶](../pics/console/03-bucket-create_cn.jpg)
 
 点击 **Add Bucket**（`/console/buckets/add`），填写表单：
 
@@ -35,7 +35,7 @@
 
 ## 3. 桶对象页面
 
-![桶对象页面](../pic/console/03-bucket-objects_cn.jpg)
+![桶对象页面](../pics/console/03-bucket-objects_cn.jpg)
 
 点击桶名进入对象页面。页面顶部的标签页共享同一个桶上下文：
 
@@ -52,7 +52,7 @@
 
 点击对象名会打开 **Object Information**（对象信息）弹窗：
 
-![对象详情](../pic/console/03-object-detail_cn.jpg)
+![对象详情](../pics/console/03-object-detail_cn.jpg)
 
 弹窗展示桶名/对象名、对象状态、策略类型、创建时间和对象标签，以及 **Fragments** 表格。展开 fragment 行可以查看每个 part 所在节点、磁盘、存储路径、大小、Checksum、创建时间、状态，以及 EC 策略下的 shard 编号。
 
@@ -60,7 +60,7 @@
 
 ## 4. 上传文件
 
-![上传文件弹窗](../pic/console/03-object-upload-dialog_cn.jpg)
+![上传文件弹窗](../pics/console/03-object-upload-dialog_cn.jpg)
 
 点击 **Upload File** 打开上传弹窗：
 
@@ -73,7 +73,7 @@
 
 ## 5. Multipart 上传
 
-![Multipart 上传列表](../pic/console/03-bucket-multipart_cn.jpg)
+![Multipart 上传列表](../pics/console/03-bucket-multipart_cn.jpg)
 
 在对象页面点击 **Multipart Upload List**，或访问 `/buckets/:id/multipart-uploads`。
 
@@ -81,7 +81,7 @@
 
 点击对象名（或操作列中的 **View Parts**）打开 **Multipart Upload Detail** 弹窗，可以查看该上传的 **Parts** 列表：
 
-![Multipart Parts 列表](../pic/console/03-multipart-parts_cn.jpg)
+![Multipart Parts 列表](../pics/console/03-multipart-parts_cn.jpg)
 
 Parts 表格展示已上传分块的编号、大小、Checksum、上传时间、状态，以及 **View Fragments** 操作（查看 fragment 分布和存储路径）。完成或中止上传前，可以在详情中核对这些分块信息。
 

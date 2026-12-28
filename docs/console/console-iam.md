@@ -6,13 +6,13 @@ The Identity & Access (IAM) section provides AWS-compatible identity management.
 
 ## 1. IAM overview
 
-![IAM overview](../pic/console/06-iam-overview_en.jpg)
+![IAM overview](../pics/console/06-iam-overview_en.jpg)
 
 The overview shows the current account's IAM counts: Users, Groups, Policies, Roles, Access Keys, and OIDC Providers, plus quick links to the main IAM pages.
 
 ## 2. IAM users
 
-![IAM users](../pic/console/06-iam-users_en.jpg)
+![IAM users](../pics/console/06-iam-users_en.jpg)
 
 Open **IAM → Users**. The list shows user name, path, groups, access key count, and creation time.
 
@@ -25,7 +25,7 @@ IAM users have their own ARN format, for example `arn:aws:iam::000000000000:user
 
 ## 3. IAM groups
 
-![IAM groups](../pic/console/06-iam-groups_en.jpg)
+![IAM groups](../pics/console/06-iam-groups_en.jpg)
 
 Open **IAM → Groups**. IAM groups are distinguished from legacy StoreFS groups by a non-root path (for example `/teams/`); legacy groups with path `/` are not listed here.
 
@@ -36,7 +36,7 @@ Open **IAM → Groups**. IAM groups are distinguished from legacy StoreFS groups
 
 ## 4. IAM policies
 
-![IAM policies](../pic/console/06-iam-policies_en.jpg)
+![IAM policies](../pics/console/06-iam-policies_en.jpg)
 
 Open **IAM → Policies** to browse managed policies. The table shows policy name, ARN, and type (AWS Managed or Customer Managed).
 
@@ -46,14 +46,14 @@ Open **IAM → Policies** to browse managed policies. The table shows policy nam
 
 ## 5. IAM roles and trust relationships
 
-![IAM roles](../pic/console/06-iam-roles_en.jpg)
+![IAM roles](../pics/console/06-iam-roles_en.jpg)
 
 Open **IAM → Roles**. The list shows role name, path, inline policy count, attached policy count, and creation time.
 
 - Click **Create Role** and fill in role name, path, description, **Max Session Duration** (seconds, minimum 900), and a JSON **Trust Policy**.
 - Click a role name to open **Role Detail** with tabs **Overview**, **Trust Relationships**, and **Permissions**.
 
-![IAM role detail](../pic/console/06-iam-role-detail_en.jpg)
+![IAM role detail](../pics/console/06-iam-role-detail_en.jpg)
 
 On **Trust Relationships**, click **Edit Trust Policy** to modify the assume-role trust policy JSON. On **Permissions**, manage inline policies and attached managed policies. Deleting a role is available from the list after confirmation.
 
@@ -76,7 +76,7 @@ A typical trust policy for web identity federation looks like:
 
 ## 6. OIDC providers
 
-![OIDC providers](../pic/console/06-iam-oidc-providers_en.jpg)
+![OIDC providers](../pics/console/06-iam-oidc-providers_en.jpg)
 
 Open **IAM → OIDC Providers** to manage issuer whitelist entries used by `AssumeRoleWithWebIdentity`.
 

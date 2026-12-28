@@ -6,7 +6,7 @@ After opening a bucket, switch to the desired tab on the bucket object page (or 
 
 ## 1. Bucket ACL
 
-![Bucket ACL](../pic/console/04-bucket-acl_en.jpg)
+![Bucket ACL](../pics/console/04-bucket-acl_en.jpg)
 
 The ACL tab shows the grants of the bucket:
 
@@ -27,7 +27,7 @@ The owner's `FULL_CONTROL` grant cannot be removed from the table; other grants 
 
 ## 2. Bucket Policy
 
-![Bucket Policy](../pic/console/04-bucket-policy_en.jpg)
+![Bucket Policy](../pics/console/04-bucket-policy_en.jpg)
 
 The Bucket Policy tab edits the bucket policy document as JSON.
 
@@ -40,7 +40,7 @@ Policies use AWS-style `Version`, `Statement`, `Effect`, `Principal`, `Action`, 
 
 ## 3. Lifecycle
 
-![Lifecycle](../pic/console/04-bucket-lifecycle_en.jpg)
+![Lifecycle](../pics/console/04-bucket-lifecycle_en.jpg)
 
 The Lifecycle tab lists rules configured for the bucket. Each rule shows rule ID, status, prefix, tag filter, expiration, and noncurrent-version settings.
 
@@ -53,7 +53,7 @@ Lifecycle expiration runs asynchronously in the cluster lifecycle scanner. Confi
 
 ## 4. Bucket Logging
 
-![Bucket Logging](../pic/console/04-bucket-logging_en.jpg)
+![Bucket Logging](../pics/console/04-bucket-logging_en.jpg)
 
 The Bucket Logging tab enables S3 server access logging for this bucket.
 
@@ -66,7 +66,7 @@ Global logging defaults and target bucket configuration are available under **Sy
 
 ## 5. Notifications
 
-![Bucket Notifications](../pic/console/04-bucket-notification_en.jpg)
+![Bucket Notifications](../pics/console/04-bucket-notification_en.jpg)
 
 The Notifications tab manages webhook notifications for object events.
 

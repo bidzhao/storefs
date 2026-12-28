@@ -6,13 +6,13 @@ This section covers StoreFS application-level identity and storage policies. For
 
 ## 1. Storage policies
 
-![Policy list](../pic/console/05-policy-list_en.jpg)
+![Policy list](../pics/console/05-policy-list_en.jpg)
 
 Open **Policy → Policy List**. The list shows policy name, type, owning group, replica count or EC data/parity shards, and creation time.
 
 Click **Add Policy** to create a policy:
 
-![Create policy](../pic/console/05-policy-create_en.jpg)
+![Create policy](../pics/console/05-policy-create_en.jpg)
 
 | Field | Description |
 |---|---|
@@ -32,7 +32,7 @@ Important rules:
 
 ## 2. Groups
 
-![Group list](../pic/console/05-group-list_en.jpg)
+![Group list](../pics/console/05-group-list_en.jpg)
 
 Open **Group → Group List** (`/console/groups`; add/edit requires admin rights).
 
@@ -43,11 +43,11 @@ Open **Group → Group List** (`/console/groups`; add/edit requires admin rights
 
 ## 3. Users
 
-![User list](../pic/console/05-user-list_en.jpg)
+![User list](../pics/console/05-user-list_en.jpg)
 
 Open **User → User List** (`/console/users`). The list shows username, email, role, group, bypass flag, creation time, and actions (Edit, Delete, Reset, Access Keys).
 
-![Create user](../pic/console/05-user-create_en.jpg)
+![Create user](../pics/console/05-user-create_en.jpg)
 
 Click **Add User** and fill in:
 
@@ -62,7 +62,7 @@ Click **Add User** and fill in:
 
 Creating a user generates an initial AccessKey/SecretKey pair automatically. Use the **Access Keys** action on the user row to inspect it:
 
-![User access keys](../pic/console/05-access-keys_en.jpg)
+![User access keys](../pics/console/05-access-keys_en.jpg)
 
 - The modal shows the AccessKey ID and a masked SecretKey; click the eye icon to view it.
 - **Delete** removes the key pair; if no key exists, the modal offers **Create Access Key** to generate a new pair.

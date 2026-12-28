@@ -6,13 +6,13 @@ Identity & Access（IAM）页面提供 AWS 兼容的身份管理。只有具备 
 
 ## 1. IAM 概览
 
-![IAM 概览](../pic/console/06-iam-overview_cn.jpg)
+![IAM 概览](../pics/console/06-iam-overview_cn.jpg)
 
 概览页展示当前账号的 IAM 计数：Users、Groups、Policies、Roles、Access Keys、OIDC Providers，并提供主要页面的快捷入口。
 
 ## 2. IAM 用户
 
-![IAM 用户](../pic/console/06-iam-users_cn.jpg)
+![IAM 用户](../pics/console/06-iam-users_cn.jpg)
 
 进入 **IAM → Users**。列表展示用户名、路径、所属组、AccessKey 数量和创建时间。
 
@@ -25,7 +25,7 @@ IAM 用户的 ARN 形如 `arn:aws:iam::000000000000:user/automation/ci-deploy`�
 
 ## 3. IAM 组
 
-![IAM 组](../pic/console/06-iam-groups_cn.jpg)
+![IAM 组](../pics/console/06-iam-groups_cn.jpg)
 
 进入 **IAM → Groups**。IAM 组通过非根路径（例如 `/teams/`）与传统 StoreFS 用户组区分；路径为 `/` 的传统组不会显示在这里。
 
@@ -36,7 +36,7 @@ IAM 用户的 ARN 形如 `arn:aws:iam::000000000000:user/automation/ci-deploy`�
 
 ## 4. IAM 策略
 
-![IAM 策略](../pic/console/06-iam-policies_cn.jpg)
+![IAM 策略](../pics/console/06-iam-policies_cn.jpg)
 
 进入 **IAM → Policies** 浏览托管策略。列表展示策略名、ARN 和类型（AWS Managed 或 Customer Managed）。
 
@@ -46,14 +46,14 @@ IAM 用户的 ARN 形如 `arn:aws:iam::000000000000:user/automation/ci-deploy`�
 
 ## 5. IAM 角色与信任策略
 
-![IAM 角色](../pic/console/06-iam-roles_cn.jpg)
+![IAM 角色](../pics/console/06-iam-roles_cn.jpg)
 
 进入 **IAM → Roles**。列表展示角色名、路径、内联策略数、附加策略数和创建时间。
 
 - 点击 **Create Role**，填写角色名、路径、描述、**Max Session Duration**（秒，最小 900）和 JSON **Trust Policy**。
 - 点击角色名进入 **Role Detail**，包含 **Overview**、**Trust Relationships** 和 **Permissions** 标签页。
 
-![IAM 角色详情](../pic/console/06-iam-role-detail_cn.jpg)
+![IAM 角色详情](../pics/console/06-iam-role-detail_cn.jpg)
 
 在 **Trust Relationships** 标签页点击 **Edit Trust Policy** 修改角色信任策略 JSON；在 **Permissions** 标签页管理内联策略和附加托管策略。确认后可以在列表页删除角色。
 
@@ -76,7 +76,7 @@ IAM 用户的 ARN 形如 `arn:aws:iam::000000000000:user/automation/ci-deploy`�
 
 ## 6. OIDC Provider
 
-![OIDC Provider](../pic/console/06-iam-oidc-providers_cn.jpg)
+![OIDC Provider](../pics/console/06-iam-oidc-providers_cn.jpg)
 
 进入 **IAM → OIDC Providers** 管理供 `AssumeRoleWithWebIdentity` 使用的签发方白名单。
 

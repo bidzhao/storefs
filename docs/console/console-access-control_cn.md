@@ -6,13 +6,13 @@
 
 ## 1. 存储策略
 
-![策略列表](../pic/console/05-policy-list_cn.jpg)
+![策略列表](../pics/console/05-policy-list_cn.jpg)
 
 进入 **Policy → Policy List**。列表展示策略名、类型、所属组、副本数或 EC 数据/校验分片数、创建时间。
 
 点击 **Add Policy** 创建策略：
 
-![创建策略](../pic/console/05-policy-create_cn.jpg)
+![创建策略](../pics/console/05-policy-create_cn.jpg)
 
 | 字段 | 说明 |
 |---|---|
@@ -32,7 +32,7 @@
 
 ## 2. 用户组
 
-![用户组列表](../pic/console/05-group-list_cn.jpg)
+![用户组列表](../pics/console/05-group-list_cn.jpg)
 
 进入 **Group → Group List**（`/console/groups`；新增/编辑需要管理员权限）。
 
@@ -43,11 +43,11 @@
 
 ## 3. 用户
 
-![用户列表](../pic/console/05-user-list_cn.jpg)
+![用户列表](../pics/console/05-user-list_cn.jpg)
 
 进入 **User → User List**（`/console/users`）。列表展示用户名、邮箱、角色、分组、bypass 标志、创建时间和操作（Edit、Delete、Reset、Access Keys）。
 
-![创建用户](../pic/console/05-user-create_cn.jpg)
+![创建用户](../pics/console/05-user-create_cn.jpg)
 
 点击 **Add User** 填写：
 
@@ -62,7 +62,7 @@
 
 创建用户时会自动生成初始 AccessKey/SecretKey。点击用户行的 **Access Keys** 查看：
 
-![用户 AccessKey 弹窗](../pic/console/05-access-keys_cn.jpg)
+![用户 AccessKey 弹窗](../pics/console/05-access-keys_cn.jpg)
 
 - 弹窗展示 AccessKey ID 和掩码后的 SecretKey，点击眼睛图标可以查看。
 - **Delete** 删除当前密钥对；没有密钥时弹窗会提供 **Create Access Key** 生成新密钥。

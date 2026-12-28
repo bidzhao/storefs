@@ -4,7 +4,7 @@
 
 ## 1. 登录
 
-![登录页](../pic/console/02-login_cn.jpg)
+![登录页](../pics/console/02-login_cn.jpg)
 
 打开 `/console/login`，输入用户名和密码。登录成功后控制台跳转到桶列表。登录页也提供语言切换。
 
@@ -12,7 +12,7 @@
 
 ## 2. 修改密码
 
-![修改密码](../pic/console/02-change-password_cn.jpg)
+![修改密码](../pics/console/02-change-password_cn.jpg)
 
 点击右上角用户菜单中的 **Change Password**，或直接访问 `/console/change-password`。
 
@@ -24,7 +24,7 @@
 
 ## 3. 多因素认证（MFA）
 
-![MFA 设置](../pic/console/02-mfa-settings_cn.jpg)
+![MFA 设置](../pics/console/02-mfa-settings_cn.jpg)
 
 点击用户菜单中的 **Two-Factor Authentication**（或访问 `/console/mfa`）。
 
@@ -37,7 +37,7 @@
 
 ## 4. 个人资料与 AccessKey
 
-![个人资料与 AccessKey](../pic/console/02-profile-access-keys_cn.jpg)
+![个人资料与 AccessKey](../pics/console/02-profile-access-keys_cn.jpg)
 
 从用户菜单进入 **Profile**（`/console/profile`）。第一张卡片展示用户名、角色、邮箱、所属组和创建时间。
 
@@ -48,24 +48,24 @@
 3. **Delete Access Keys** 会在确认后删除当前密钥对；删除后卡片会显示 **Create Access Key** 按钮。
 4. 点击 **Create Access Key** 生成新的密钥对。SecretKey 默认以密码形式隐藏，请在离开页面前保存。
 
-![删除后的 AccessKey 区域](../pic/console/02-access-key-empty_cn.jpg)
+![删除后的 AccessKey 区域](../pics/console/02-access-key-empty_cn.jpg)
 
-![重新生成 AccessKey](../pic/console/02-access-key-created_cn.jpg)
+![重新生成 AccessKey](../pics/console/02-access-key-created_cn.jpg)
 
 ## 5. Personal Access Token（PAT）
 
-![PAT 列表](../pic/console/02-profile-pat_cn.jpg)
+![PAT 列表](../pics/console/02-profile-pat_cn.jpg)
 
 PAT 用于脚本和 MCP 客户端等自动化场景。在 Profile 页面的 **Personal Access Tokens** 卡片中管理。
 
 1. 点击 **Create Token**。
 2. 输入描述（例如 `console-docs-demo`），选择有效期：7 天、30 天、90 天、1 年、2 年、5 年或永久。
 
-![创建 PAT 弹窗](../pic/console/02-pat-create-dialog_cn.jpg)
+![创建 PAT 弹窗](../pics/console/02-pat-create-dialog_cn.jpg)
 
 3. 点击 **Confirm**。完整 Token **只在创建时显示一次**，请立即复制保存。
 
-![PAT 创建结果](../pic/console/02-pat-created_cn.jpg)
+![PAT 创建结果](../pics/console/02-pat-created_cn.jpg)
 
 列表中展示描述、前缀（`stfs_` 开头）、创建时间和过期时间。点击删除图标可以撤销令牌，撤销后令牌立即失效。
 

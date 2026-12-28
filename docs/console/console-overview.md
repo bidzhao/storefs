@@ -12,7 +12,7 @@ The console session is tied to the browser tab/profile and expires after 30 minu
 
 ## 2. Interface layout
 
-![Console overview](../pic/console/01-overview-home_en.jpg)
+![Console overview](../pics/console/01-overview-home_en.jpg)
 
 The console has four main areas:
 

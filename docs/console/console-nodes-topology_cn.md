@@ -4,7 +4,7 @@
 
 ## 1. 节点列表总览
 
-![节点列表 - 全部节点](../pic/console/07-node-list-all_cn.jpg)
+![节点列表 - 全部节点](../pics/console/07-node-list-all_cn.jpg)
 
 从顶部导航进入 **Node List**（`/console/nodes`）。页面包含：
 
@@ -15,13 +15,13 @@
 
 点击节点名会打开**节点启动配置快照**弹窗：
 
-![节点配置快照](../pic/console/07-node-config-dialog_cn.jpg)
+![节点配置快照](../pics/console/07-node-config-dialog_cn.jpg)
 
 弹窗展示节点进程启动时捕获的 `config.yaml` 快照，敏感凭证会做脱敏。点击节点名时**不会重新读取磁盘上的配置**；需要最新配置请重启节点。
 
 ## 2. 按 DC 分组视图
 
-![节点列表 - 按 DC 分组](../pic/console/07-node-list-dc_cn.jpg)
+![节点列表 - 按 DC 分组](../pics/console/07-node-list-dc_cn.jpg)
 
 点击 **Group by DC**，节点按 DC → Rack → Node 折叠展示。每个 DC 标题展示：
 
@@ -52,7 +52,7 @@
 
 勾选一个或多个节点后点击 **Clear Cache**：
 
-![清理缓存弹窗](../pic/console/07-node-clear-cache_cn.jpg)
+![清理缓存弹窗](../pics/console/07-node-clear-cache_cn.jpg)
 
 弹窗展示目标节点和缓存类型复选框：**User**、**Policy**、**Bucket**、**Group**、**Notification**。选择需要清理的缓存类型后点击 **Confirm**，请求会发送到所有选中节点并显示各节点结果。当配置变更（用户、策略、桶、组、通知）没有及时在其它节点生效时可以使用。
 

@@ -17,7 +17,7 @@
 
 ## 2. 创建 Rebalance 任务
 
-![创建 Rebalance 任务](../pic/console/08-create-rebalance_cn.jpg)
+![创建 Rebalance 任务](../pics/console/08-create-rebalance_cn.jpg)
 
 选择类型 `rebalance`。页面会自动读取集群均衡度：
 
@@ -27,25 +27,25 @@
 
 ## 3. 创建 Repair 任务
 
-![创建 Repair 任务](../pic/console/08-create-repair_cn.jpg)
+![创建 Repair 任务](../pics/console/08-create-repair_cn.jpg)
 
 选择类型 `repair`，选择节点和可选磁盘。磁盘留空表示检查该节点全部磁盘。Repair 检测并修复缺失/损坏的 fragment；发现无归属元数据的孤儿 fragment 时会记录，但**留给 Storage Cleanup 任务清理**。
 
 ## 4. 创建 Replace Disk 任务
 
-![创建 Replace Disk 任务](../pic/console/08-create-replacedisk_cn.jpg)
+![创建 Replace Disk 任务](../pics/console/08-create-replacedisk_cn.jpg)
 
 选择类型 `replacedisk`，选择节点，再选择旧磁盘路径和新磁盘路径。任务会把旧磁盘上的 fragment 迁移到新磁盘。
 
 ## 5. 创建 Decommission 任务
 
-![创建 Decommission 任务](../pic/console/08-create-decommission_cn.jpg)
+![创建 Decommission 任务](../pics/console/08-create-decommission_cn.jpg)
 
 选择类型 `decommission` 和下线源节点。如果源节点离线，需要开启 `forceRestore` 从其它节点重建 fragment（较慢）；源节点在线时直接从源节点迁移。
 
 ## 6. 创建 Storage Cleanup 任务
 
-![创建 Storage Cleanup 任务](../pic/console/08-create-cleanup_cn.jpg)
+![创建 Storage Cleanup 任务](../pics/console/08-create-cleanup_cn.jpg)
 
 选择类型 `cleanup`，选择目标节点并配置：
 
@@ -64,7 +64,7 @@
 
 ## 7. 运行中的任务
 
-![Active Tasks](../pic/console/08-task-active_cn.jpg)
+![Active Tasks](../pics/console/08-task-active_cn.jpg)
 
 进入 **Tasks → Active Tasks**（`/tasks/active`）。列表展示 pending/running 任务的任务名、类型、状态、节点、进度、创建时间，以及有权限用户可用的 **Cancel Task**。可选择刷新间隔（5s/15s/30s/60s 或停止）并手动 **Refresh**。
 
@@ -72,7 +72,7 @@
 
 ## 8. 历史任务与任务详情
 
-![History Tasks](../pic/console/08-task-history_cn.jpg)
+![History Tasks](../pics/console/08-task-history_cn.jpg)
 
 进入 **Tasks → History Tasks**（`/tasks/history`）。页面列出已结束（completed/failed/cancelled）任务，并提供：
 
@@ -82,7 +82,7 @@
 - 终态任务的 **Delete**
 - **Cleanup Old Tasks**：按输入天数清理更早的历史任务
 
-![任务详情](../pic/console/08-task-detail_cn.jpg)
+![任务详情](../pics/console/08-task-detail_cn.jpg)
 
 点击任务名打开详情弹窗，展示任务名、类型、状态、节点、进度、时间、参数、结果输出 JSON 以及错误信息（如有）。独立详情页路径为 `/tasks/:id`。
 

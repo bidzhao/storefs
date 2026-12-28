@@ -4,7 +4,7 @@
 
 ## 1. Bucket list
 
-![Bucket list](../pic/console/03-bucket-list_en.jpg)
+![Bucket list](../pics/console/03-bucket-list_en.jpg)
 
 Open the bucket list from **Home** or **Bucket → Bucket List** (`/console/buckets`).
 
@@ -16,7 +16,7 @@ Open the bucket list from **Home** or **Bucket → Bucket List** (`/console/buck
 
 ## 2. Create or edit a bucket
 
-![Create bucket](../pic/console/03-bucket-create_en.jpg)
+![Create bucket](../pics/console/03-bucket-create_en.jpg)
 
 Click **Add Bucket** (`/console/buckets/add`) and fill in the form:
 
@@ -35,7 +35,7 @@ The same page is used for editing an existing bucket (`/buckets/edit/:id`), wher
 
 ## 3. Bucket object page
 
-![Bucket objects](../pic/console/03-bucket-objects_en.jpg)
+![Bucket objects](../pics/console/03-bucket-objects_en.jpg)
 
 Click a bucket name to open its detail page. The top tabs share one bucket context:
 
@@ -52,7 +52,7 @@ Click **Download** on an object row to download it through the browser; click **
 
 Click an object name to open the **Object Information** dialog:
 
-![Object detail](../pic/console/03-object-detail_en.jpg)
+![Object detail](../pics/console/03-object-detail_en.jpg)
 
 The dialog shows bucket/object name, object status, policy type, creation time, object tags, and the **Fragments** table. Expand a fragment row to inspect each part's node name, disk, storage path, size, checksum, creation time, status, and (for erasure coding) shard number.
 
@@ -60,7 +60,7 @@ The dialog shows bucket/object name, object status, policy type, creation time, 
 
 ## 4. Upload a file
 
-![Upload dialog](../pic/console/03-object-upload-dialog_en.jpg)
+![Upload dialog](../pics/console/03-object-upload-dialog_en.jpg)
 
 Click **Upload File** to open the upload dialog:
 
@@ -73,7 +73,7 @@ Large or programmatic uploads are better handled by the S3 API or SDK. The conso
 
 ## 5. Multipart uploads
 
-![Multipart uploads](../pic/console/03-bucket-multipart_en.jpg)
+![Multipart uploads](../pics/console/03-bucket-multipart_en.jpg)
 
 Click **Multipart Upload List** on the object page, or open `/buckets/:id/multipart-uploads`.
 
@@ -81,7 +81,7 @@ The list shows object name, upload ID, initiated time, status, encryption, lock 
 
 Click an object name (or **View Parts** in the list) to open the **Multipart Upload Detail** dialog and inspect its **Parts** list:
 
-![Multipart parts list](../pic/console/03-multipart-parts_en.jpg)
+![Multipart parts list](../pics/console/03-multipart-parts_en.jpg)
 
 The Parts table shows each uploaded part with part number, size, checksum, upload time, status, and a **View Fragments** action to inspect fragment distribution and storage paths. Use the detail dialog to verify parts before completing or aborting the upload.
 

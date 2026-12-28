@@ -6,7 +6,7 @@
 
 ## 1. Bucket ACL
 
-![桶 ACL](../pic/console/04-bucket-acl_cn.jpg)
+![桶 ACL](../pics/console/04-bucket-acl_cn.jpg)
 
 ACL 标签页展示桶的授权列表：
 
@@ -27,7 +27,7 @@ ACL 标签页展示桶的授权列表：
 
 ## 2. Bucket Policy
 
-![Bucket Policy](../pic/console/04-bucket-policy_cn.jpg)
+![Bucket Policy](../pics/console/04-bucket-policy_cn.jpg)
 
 Bucket Policy 标签页以 JSON 方式编辑桶策略。
 
@@ -40,7 +40,7 @@ Bucket Policy 标签页以 JSON 方式编辑桶策略。
 
 ## 3. Lifecycle
 
-![生命周期](../pic/console/04-bucket-lifecycle_cn.jpg)
+![生命周期](../pics/console/04-bucket-lifecycle_cn.jpg)
 
 Lifecycle 标签页列出当前桶的生命周期规则，包括规则 ID、状态、前缀、标签过滤、过期时间、历史版本处理等。
 
@@ -53,7 +53,7 @@ Lifecycle 标签页列出当前桶的生命周期规则，包括规则 ID、状�
 
 ## 4. Bucket Logging
 
-![桶日志](../pic/console/04-bucket-logging_cn.jpg)
+![桶日志](../pics/console/04-bucket-logging_cn.jpg)
 
 Bucket Logging 标签页用于开启当前桶的 S3 服务端访问日志。
 
@@ -66,7 +66,7 @@ Bucket Logging 标签页用于开启当前桶的 S3 服务端访问日志。
 
 ## 5. Notifications
 
-![桶通知](../pic/console/04-bucket-notification_cn.jpg)
+![桶通知](../pics/console/04-bucket-notification_cn.jpg)
 
 Notifications 标签页管理对象事件的 Webhook 通知。
 
