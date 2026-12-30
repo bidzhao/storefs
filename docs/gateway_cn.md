@@ -66,6 +66,8 @@ NFS 网关实现了 **NFSv3 协议**，支持 MOUNT 协议。它将 StoreFS 存�
 - **连接限制**：可配置的最大并发客户端连接数
 - **文件句柄缓存**：基于 LRU 的文件句柄缓存，可配置限制
 - **对象读取缓存**：512 MB 默认全对象读取缓存
+- **分页目录列表**：根目录存储桶列表与目录项自动分页，不设置固定条目上限
+- **共享权限模型**：所有客户端映射到同一 StoreFS 用户，文件对外报告 `0666`、目录 `0777`；只读仍由 `read_only` 强制
 
 ### 配置
 
@@ -97,34 +99,50 @@ sudo apt-get install nfs-common   # Debian/Ubuntu
 sudo yum install nfs-utils        # CentOS/RHEL
 
 # 挂载 NFS 导出
-sudo mount -t nfs -o vers=3,port=2049,noresvport <storefs-host>:/ /mnt/storefs
+sudo mount -t nfs -o vers=3,proto=tcp,port=2049,mountport=2049,noresvport <storefs-host>:/ /mnt/storefs
 
 # 使用特定导出路径挂载
-sudo mount -t nfs -o vers=3,port=2049 <storefs-host>:/exports /mnt/storefs
+sudo mount -t nfs -o vers=3,proto=tcp,port=2049,mountport=2049 <storefs-host>:/exports /mnt/storefs
 
 # 验证
 df -h /mnt/storefs
 ls -la /mnt/storefs/
 ```
 
-**注意**：建议使用 `noresvport` 选项以获得更好的 NFS 重连行为。
+**注意**：建议使用 `noresvport` 选项以获得更好的 NFS 重连行为。网关不运行 rpcbind，Linux 内核客户端必须显式指定 `mountport=2049`；否则 `mount.nfs` 会去查询 rpcbind，导致挂起或报 "Connection refused"。
 
 #### macOS
 
 ```bash
 # 通过 Finder 或命令行挂载
 mkdir -p /mnt/storefs
-mount_nfs -o vers=3,port=2049,mountport=2049 <storefs-host>:/ /mnt/storefs
+mount_nfs -o vers=3,proto=tcp,port=2049,mountport=2049,noresvport <storefs-host>:/ /mnt/storefs
 ```
 
 #### Windows
 
-Windows NFS 客户端支持 NFSv3：
+Windows NFS 客户端支持 NFSv3。先启用客户端功能（Windows 功能 → Services for NFS，或使用管理员 PowerShell）：
 
-```bash
-# 启用 NFS 客户端（Windows 功能 → Services for NFS）
-mount -o nolock -o mtype=hard \\<storefs-host>\ /mnt/storefs
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName ServicesForNFS-ClientOnly -All -NoRestart
+Enable-WindowsOptionalFeature -Online -FeatureName ClientForNFS-Infrastructure -All -NoRestart
+Enable-WindowsOptionalFeature -Online -FeatureName NFS-Administration -All -NoRestart
+# 如提示需要重启，请重启
 ```
+
+StoreFS 本身不运行 rpcbind/portmapper，而 Windows NFS 客户端没有端口参数，始终通过 TCP/UDP 111 查询 portmapper。挂载前需要在 `<storefs-host>` 的 111 端口提供 portmapper，将 MOUNT（`100005`）和 NFS（`100003`）映射到 TCP 2049（例如在 StoreFS 主机运行 portmapper 辅助服务，或通过可访问的转发主机把 111 映射到该服务）。
+
+请使用非空的导出名；默认 `export_path: "/"` 时网关接受任意非空挂载路径，例如：
+
+```bat
+mount -o nolock \\<storefs-host>\storefs Z:
+dir Z:\
+```
+
+**注意**：
+- 不要使用空共享名挂载（`\\<storefs-host>\`）；Windows 客户端只会探测 `Desktop.ini`/`AutoRun.inf`，盘符会不可用。
+- 如果 `export_path` 配置为子路径（如 `/exports`），共享名应使用对应路径（`\\<storefs-host>\exports`）。
+- 启用 Services for NFS 后如盘符未立即可用，请重启或确认 `NfsClnt` 服务已启动。
 
 ### 使用示例
 
@@ -181,6 +199,7 @@ SMB 网关实现了 **SMB 3.1.1 协议**（兼容 SMB 2.1）。它将 StoreFS �
 - **工作组支持**：可配置的 NetBIOS 工作组/域名
 - **并发连接**：可配置的最大并发客户端连接数
 - **缓冲池**：64 KB 缓冲池，实现高效数据传输
+- **分页目录列表**：目录枚举自动分页，不设置固定条目上限
 
 ### 配置
 
@@ -207,22 +226,25 @@ gateway:
 sudo apt-get install cifs-utils    # Debian/Ubuntu
 sudo yum install cifs-utils        # CentOS/RHEL
 
-# 使用凭据挂载
-sudo mount -t cifs //<storefs-host>:4445/storefs /mnt/storefs \
-  -o username=<smb-user>,password=<smb-pass>,vers=3.1.1
+# 使用凭据挂载（SMB 3.1.1）
+sudo mount -t cifs //<storefs-host>/storefs /mnt/storefs \
+  -o username=<smb-user>,password=<smb-pass>,vers=3.1.1,port=4445,sec=ntlmssp,noserverino
 
-# 使用 SMB 2.1 回退
-sudo mount -t cifs //<storefs-host>:4445/storefs /mnt/storefs \
-  -o username=<smb-user>,password=<smb-pass>,vers=2.1
+# 使用 SMB 2.1 / 3.0 回退
+sudo mount -t cifs //<storefs-host>/storefs /mnt/storefs \
+  -o username=<smb-user>,password=<smb-pass>,vers=2.1,port=4445,sec=ntlmssp,noserverino
 
-# 以访客身份挂载
-sudo mount -t cifs //<storefs-host>:4445/storefs /mnt/storefs \
-  -o guest,vers=3.1.1
+# 以访客身份挂载（服务端需配置 guest_allowed: true）
+sudo mount -t cifs //<storefs-host>/storefs /mnt/storefs \
+  -o guest,vers=3.1.1,port=4445,sec=ntlmssp,noserverino
 
+# 可选：非 root 访问可追加 uid=<uid>,gid=<gid>,file_mode=0666,dir_mode=0777,iocharset=utf8
 # 验证
 df -h /mnt/storefs
 ls -la /mnt/storefs/
 ```
+
+**注意**：端口不要写在 UNC 路径里（`//host:4445/share` 会解析失败），应使用 `//<storefs-host>/storefs`，非 445 端口通过 `-o port=4445` 指定。`sec=ntlmssp` 用于强制 NTLMSSP 认证，避免内核默认认证方式协商失败。支持 SMB 2.1、3.0 和 3.1.1。Linux 上请始终追加 `noserverino`：StoreFS SMB 的 FileId 基于路径生成，重命名后会变化；Linux CIFS 默认 `serverino` 下 `mv` 后立即 `cp` 会被 GNU `cp` 判定为文件被替换并报错，`noserverino` 让客户端生成稳定的 inode。
 
 #### macOS
 
@@ -238,13 +260,11 @@ mount_smbfs //<smb-user>:<smb-pass>@<storefs-host>:4445/storefs /mnt/storefs
 
 #### Windows
 
-```bash
-# 通过命令行映射网络驱动器
-net use Z: \\<storefs-host>\storefs /user:<smb-user> <smb-pass>
-
-# 或通过文件资源管理器
-# \\<storefs-host>\storefs
+```bat
+net use Z: \\<storefs-host>\storefs <smb-pass> /user:<smb-user> /persistent:no
 ```
+
+**注意**：Windows 的 SMB 客户端只连接标准 445 端口，UNC 路径不支持 `host:port` 写法。如果网关配置在非 445 端口（如 4445），请把 `port` 改为 445，或在一台 Windows 可访问的主机上把 445 转发到 StoreFS 4445（例如 `socat TCP-LISTEN:445,fork,reuseaddr TCP:<storefs-host>:4445`），然后映射转发主机。
 
 ### 使用示例
 
@@ -342,6 +362,8 @@ aws s3 cp s3://mybucket/smb-nfs/data.csv . --endpoint-url http://127.0.0.1:8901
 - 客户端可以访问哪些存储桶（基于用户的桶所有权和权限）
 - 基于桶策略的操作授权（读/写/删除）
 
+由于所有 NFS 客户端都映射到单个 `map_user`，NFS 网关对外将文件报告为 `0666`、目录报告为 `0777`；如需强制只读导出，请设置 `nfs.read_only: true`。
+
 ## 性能考虑
 
 - **目录列表缓存**：5 秒 TTL 缓存减少目录列表的重复 S3 LIST 操作。
@@ -372,7 +394,10 @@ aws s3 cp s3://mybucket/smb-nfs/data.csv . --endpoint-url http://127.0.0.1:8901
 **解决方案**：检查 `export_path` 配置。客户端的挂载路径必须与导出路径匹配。
 
 **问题**：访问文件时权限被拒绝
-**解决方案**：确认 `map_user` 存在于 StoreFS 中，并且对目标存储桶具有适当的权限。
+**解决方案**：确认 `map_user` 存在于 StoreFS 中，并且对目标存储桶具有适当的权限。写入失败时请检查 `read_only` 是否为 `true`；网关对外报告文件 `0666`/目录 `0777`，写入控制由 `read_only` 负责。
+
+**问题**：Windows `mount` 返回 `Network Error - 53` 或盘符显示 `Unavailable`
+**解决方案**：Windows NFS 客户端需要通过 TCP/UDP 111 的 portmapper 将 MOUNT（`100005`）和 NFS（`100003`）映射到 TCP 2049；同时必须使用非空导出名，例如 `\\<storefs-host>\storefs`，不要使用 `\\<storefs-host>\`。
 
 ### SMB 挂载问题
 
@@ -384,3 +409,6 @@ aws s3 cp s3://mybucket/smb-nfs/data.csv . --endpoint-url http://127.0.0.1:8901
 
 **问题**：无法写入文件
 **解决方案**：检查 SMB 配置中是否将 `read_only` 设置为 `true`。
+
+**问题**：Linux 上 `mv` 后 GNU `cp` 报 `was replaced while being copied`
+**解决方案**：挂载时追加 `noserverino`（StoreFS SMB 的 FileId 基于路径生成，重命名后会变化）。

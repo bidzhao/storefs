@@ -66,6 +66,8 @@ The NFS gateway implements **NFSv3 protocol** with MOUNT protocol support. It se
 - **Connection Limits**: Configurable maximum concurrent client connections
 - **File Handle Caching**: LRU-based file handle cache with configurable limit
 - **Object Read Cache**: 512 MB default whole-object read cache
+- **Paginated Directory Listings**: Root bucket and directory listings paginate automatically with no fixed entry cap
+- **Shared Permission Model**: Reports files as `0666` and directories as `0777` because all clients map to one StoreFS user; `read_only` still enforces read-only access
 
 ### Configuration
 
@@ -97,34 +99,50 @@ sudo apt-get install nfs-common   # Debian/Ubuntu
 sudo yum install nfs-utils        # CentOS/RHEL
 
 # Mount the NFS export
-sudo mount -t nfs -o vers=3,port=2049,noresvport <storefs-host>:/ /mnt/storefs
+sudo mount -t nfs -o vers=3,proto=tcp,port=2049,mountport=2049,noresvport <storefs-host>:/ /mnt/storefs
 
 # Mount with specific export path
-sudo mount -t nfs -o vers=3,port=2049 <storefs-host>:/exports /mnt/storefs
+sudo mount -t nfs -o vers=3,proto=tcp,port=2049,mountport=2049 <storefs-host>:/exports /mnt/storefs
 
 # Verify
 df -h /mnt/storefs
 ls -la /mnt/storefs/
 ```
 
-**Note**: The `noresvport` option is recommended for better NFS reconnection behavior.
+**Note**: The `noresvport` option is recommended for better NFS reconnection behavior. The gateway does not run rpcbind, so Linux kernels must be told the mount port explicitly with `mountport=2049`; without it `mount.nfs` queries rpcbind and can hang or fail with "Connection refused".
 
 #### macOS
 
 ```bash
 # Mount via Finder or command line
 mkdir -p /mnt/storefs
-mount_nfs -o vers=3,port=2049,mountport=2049 <storefs-host>:/ /mnt/storefs
+mount_nfs -o vers=3,proto=tcp,port=2049,mountport=2049,noresvport <storefs-host>:/ /mnt/storefs
 ```
 
 #### Windows
 
-Windows NFS client supports NFSv3:
+Windows NFS client supports NFSv3. Enable the client first (Windows Features → Services for NFS, or elevated PowerShell):
 
-```bash
-# Enable NFS client (Windows Features → Services for NFS)
-mount -o nolock -o mtype=hard \\<storefs-host>\ /mnt/storefs
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName ServicesForNFS-ClientOnly -All -NoRestart
+Enable-WindowsOptionalFeature -Online -FeatureName ClientForNFS-Infrastructure -All -NoRestart
+Enable-WindowsOptionalFeature -Online -FeatureName NFS-Administration -All -NoRestart
+# Reboot if prompted
 ```
+
+StoreFS does not run an rpcbind/portmapper service, while the Windows NFS client has no port/mountport option and always queries portmapper on TCP/UDP 111. Before mounting, provide a portmapper on port 111 of `<storefs-host>` that maps MOUNT (`100005`) and NFS (`100003`) to TCP port 2049 (for example, run a portmapper helper on the StoreFS host, or forward port 111 from a reachable host to one).
+
+Use a non-empty export name; with the default `export_path: "/"` the gateway accepts any non-empty mount path, for example:
+
+```bat
+mount -o nolock \\<storefs-host>\storefs Z:
+dir Z:\
+```
+
+**Notes**:
+- Do not mount with an empty share name (`\\<storefs-host>\`); the Windows client only probes `Desktop.ini`/`AutoRun.inf` and the drive is unusable.
+- If `export_path` is set to a sub-path (e.g. `/exports`), use that path as the share name (`\\<storefs-host>\exports`).
+- If the drive is not available immediately after enabling Services for NFS, reboot or verify the `NfsClnt` service is running.
 
 ### Usage Examples
 
@@ -181,6 +199,7 @@ The SMB gateway implements **SMB 3.1.1 protocol** (with SMB 2.1 backward compati
 - **Workgroup Support**: Configurable NetBIOS workgroup/domain name
 - **Concurrent Connections**: Configurable maximum concurrent client connections
 - **Buffer Pooling**: 64 KB buffer pool for efficient data transfer
+- **Paginated Directory Listings**: Directory enumeration paginates automatically with no fixed entry cap
 
 ### Configuration
 
@@ -207,22 +226,25 @@ gateway:
 sudo apt-get install cifs-utils    # Debian/Ubuntu
 sudo yum install cifs-utils        # CentOS/RHEL
 
-# Mount with credentials
-sudo mount -t cifs //<storefs-host>:4445/storefs /mnt/storefs \
-  -o username=<smb-user>,password=<smb-pass>,vers=3.1.1
+# Mount with credentials (SMB 3.1.1)
+sudo mount -t cifs //<storefs-host>/storefs /mnt/storefs \
+  -o username=<smb-user>,password=<smb-pass>,vers=3.1.1,port=4445,sec=ntlmssp,noserverino
 
-# Mount with SMB 2.1 fallback
-sudo mount -t cifs //<storefs-host>:4445/storefs /mnt/storefs \
-  -o username=<smb-user>,password=<smb-pass>,vers=2.1
+# Mount with SMB 2.1 or 3.0 fallback
+sudo mount -t cifs //<storefs-host>/storefs /mnt/storefs \
+  -o username=<smb-user>,password=<smb-pass>,vers=2.1,port=4445,sec=ntlmssp,noserverino
 
-# Mount as guest
-sudo mount -t cifs //<storefs-host>:4445/storefs /mnt/storefs \
-  -o guest,vers=3.1.1
+# Mount as guest (requires guest_allowed: true on the gateway)
+sudo mount -t cifs //<storefs-host>/storefs /mnt/storefs \
+  -o guest,vers=3.1.1,port=4445,sec=ntlmssp,noserverino
 
+# Optional: for non-root access add uid=<uid>,gid=<gid>,file_mode=0666,dir_mode=0777,iocharset=utf8
 # Verify
 df -h /mnt/storefs
 ls -la /mnt/storefs/
 ```
+
+**Note**: Do not put the port in the UNC path (`//host:4445/share` fails to resolve); use `//<storefs-host>/storefs` and pass `port=4445` via `-o` when the gateway does not use port 445. `sec=ntlmssp` forces NTLMSSP authentication instead of the kernel default negotiation. SMB 2.1, 3.0 and 3.1.1 are supported. On Linux, always add `noserverino`: StoreFS SMB file IDs are derived from the path and change after rename, while the kernel CIFS client defaults to `serverino` and may report `was replaced while being copied` from GNU `cp` after `mv`. `noserverino` lets the client generate stable inodes.
 
 #### macOS
 
@@ -238,13 +260,11 @@ mount_smbfs //<smb-user>:<smb-pass>@<storefs-host>:4445/storefs /mnt/storefs
 
 #### Windows
 
-```bash
-# Map network drive via command line
-net use Z: \\<storefs-host>\storefs /user:<smb-user> <smb-pass>
-
-# Or via File Explorer
-# \\<storefs-host>\storefs
+```bat
+net use Z: \\<storefs-host>\storefs <smb-pass> /user:<smb-user> /persistent:no
 ```
+
+**Note**: The Windows SMB client always connects to port 445 and does not accept `host:port` in UNC paths. If the gateway is configured on a non-445 port (e.g. 4445), either set `port: 445` or forward port 445 on a reachable host to StoreFS 4445 (for example `socat TCP-LISTEN:445,fork,reuseaddr TCP:<storefs-host>:4445`) and map the forwarder host.
 
 ### Usage Examples
 
@@ -342,6 +362,8 @@ The mapped StoreFS user determines:
 - Which buckets the client can access (based on the user's bucket ownership and permissions)
 - Authorization for operations (read/write/delete) based on bucket policies
 
+Because all NFS clients map to the single `map_user`, the NFS gateway exposes files as mode `0666` and directories as `0777`; use `nfs.read_only: true` to enforce a read-only export.
+
 ## Performance Considerations
 
 - **Directory Listing Cache**: A 5-second TTL cache reduces redundant S3 LIST operations for directory listings.
@@ -372,7 +394,10 @@ The mapped StoreFS user determines:
 **Solution**: Check the `export_path` configuration. The client's mount path must match the export path.
 
 **Problem**: Permission denied when accessing files
-**Solution**: Verify the `map_user` exists in StoreFS and has appropriate permissions on the target buckets.
+**Solution**: Verify the `map_user` exists in StoreFS and has appropriate permissions on the target buckets. For write failures, check whether `read_only` is set to `true`; the gateway reports files as `0666`/directories as `0777`, so `read_only` is the write control.
+
+**Problem**: Windows `mount` returns `Network Error - 53` or the drive shows as `Unavailable`
+**Solution**: The Windows NFS client requires a portmapper on TCP/UDP 111 mapping MOUNT (`100005`) and NFS (`100003`) to TCP 2049. Also use a non-empty export name such as `\\<storefs-host>\storefs` instead of `\\<storefs-host>\`.
 
 ### SMB Mount Issues
 
@@ -384,3 +409,6 @@ The mapped StoreFS user determines:
 
 **Problem**: Unable to write files
 **Solution**: Check if `read_only` is set to `true` in the SMB configuration.
+
+**Problem**: On Linux, GNU `cp` reports `was replaced while being copied` after `mv`
+**Solution**: Mount the share with `noserverino` (StoreFS SMB file IDs are path-derived and change on rename).
