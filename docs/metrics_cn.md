@@ -36,7 +36,7 @@ StoreFS 采用业界标准的 **Prometheus + Grafana + Alertmanager** 监控告�
 
 ### 工作流程
 
-1. **指标采集**：每个 StoreFS 节点在管理端口（与集群 gossip 使用相同端口，通过 `node.port` 配置）上暴露 `/metrics` 端点。处理器以 Prometheus 纯文本格式返回指标（Content-Type: `text/plain; version=0.0.4`）。
+1. **指标采集**：每个 StoreFS 节点在节点端口（同时用于集群 gossip、Admin API 与 `/metrics`，通过 `node.port` 配置）上暴露 `/metrics` 端点。处理器以 Prometheus 纯文本格式返回指标（Content-Type: `text/plain; version=0.0.4`）。
 
 2. **指标拉取**：Prometheus 按照 `scrape_interval`（默认 15s）周期性地从所有 StoreFS 节点的 `/metrics` 端点拉取指标。
 
@@ -50,13 +50,13 @@ StoreFS 采用业界标准的 **Prometheus + Grafana + Alertmanager** 监控告�
 
 | 组件 | 镜像 | 端口 | 用途 |
 |-----------|-------|------|---------|
-| Prometheus | prom/prometheus:v3.5.4 | 9090 | 指标存储和告警规则评估 |
-| Grafana | grafana/grafana:13.1.0 | 3000 | 指标可视化和仪表盘 |
-| Alertmanager | prom/alertmanager:v0.28.1 | 9093 | 告警通知路由和投递 |
+| Prometheus | prom/prometheus:v3.17.0 | 9090 | 指标存储和告警规则评估 |
+| Grafana | grafana/grafana:13.4.1 | 3000 | 指标可视化和仪表盘 |
+| Alertmanager | prom/alertmanager:v0.35.1 | 9093 | 告警通知路由和投递 |
 
 ### 指标端点
 
-指标端点位于 `http://<节点IP>:<节点端口>/metrics`，**不需要**身份认证，以便 Prometheus 直接拉取。
+指标端点位于 `http://<节点IP>:<节点端口>/metrics`，**不需要**身份认证，以便 Prometheus 直接拉取（生产环境请通过内网/防火墙限制访问）。
 
 每个指标携带以下通用标签：
 - `node`：StoreFS 节点名称（来自配置 `cluster.node.name`）
@@ -93,25 +93,74 @@ monitor/
 
 ### 逐步部署
 
-#### 1. 配置 Prometheus 拉取目标
+#### 1. 配置 Prometheus 抓取目标与告警规则
 
-编辑 `monitor/prometheus.yml`，设置正确的 StoreFS 节点地址：
+编辑 `monitor/prometheus.yml`，为每个节点单独配置静态目标并打上 `node` 标签，同时声明告警规则文件：
 
 ```yaml
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - "alerts/storefs_alerts.yml"
+
 scrape_configs:
   - job_name: "storefs-metrics"
+    # 保留 exporter 自带的 node 标签；目标上的 node 标签会补给 up 指标，
+    # 这样 NodeDown 告警才能带上节点名并正确分组
+    honor_labels: true
     static_configs:
-      - targets:
-          - "<主机1>:7946"   # 节点 1
-          - "<主机2>:7947"   # 节点 2
-          - "<主机3>:7948"   # 节点 3
+      - targets: ["<主机1>:7946"]   # 节点 1
         labels:
           app: "storefs"
+          node: "node1"
+      - targets: ["<主机2>:7947"]   # 节点 2
+        labels:
+          app: "storefs"
+          node: "node2"
+      - targets: ["<主机3>:7948"]   # 节点 3
+        labels:
+          app: "storefs"
+          node: "node3"
 ```
 
 > **注意**：当 StoreFS 运行在宿主机而监控运行在 Docker 中时，使用 `host.docker.internal` 替代 IP 地址实现跨容器通信（Prometheus 服务已预配置 `extra_hosts: ["host.docker.internal:host-gateway"]`）。
+>
+> **为什么要设置 `honor_labels: true`？** StoreFS exporter 已经为每条指标自带 `node` 标签；如果不开启 `honor_labels`，Prometheus 会把冲突的抓取标签重命名为 `exported_node`，导致所有按 `node` 过滤的面板查询失效。开启后既保留 exporter 的 `node` 标签，又能把目标上的 `node` 标签补给 Prometheus 自身生成的 `up` 指标，从而让 `StoreFSNodeDown` 告警带上节点名并按 `node` 正确分组。
 
-#### 2. 配置 Grafana 凭据（可选）
+#### 2. 配置 Prometheus 挂载与命令行参数
+
+`monitor/docker-compose.yml` 中的 Prometheus 服务需要挂载告警规则目录、持久化 `/prometheus`，并开启生命周期热加载：
+
+```yaml
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./alerts:/etc/prometheus/alerts:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+
+volumes:
+  grafana-storage:
+  alertmanager-data:
+  prometheus-data:
+```
+
+> - 必须挂载 `./alerts:/etc/prometheus/alerts:ro`：`rule_files` 中的 `alerts/storefs_alerts.yml` 在容器内对应 `/etc/prometheus/alerts/storefs_alerts.yml`。不挂载时 `/alerts` 页面为空，任何告警规则都不会生效。
+> - `prometheus-data:/prometheus` 让 TSDB 历史数据在 `docker compose down` / `up` 后保留；只有明确要清空全部监控数据时才使用 `docker compose down -v`。
+> - `--web.enable-lifecycle` 支持 `curl -X POST http://localhost:9090/-/reload` 热加载 `prometheus.yml` 和告警规则，无需重启容器。
+
+#### 3. 配置 Grafana 凭据（可选）
 
 编辑 `monitor/docker-compose.yml` 更改默认 Grafana 管理员凭据：
 
@@ -121,32 +170,36 @@ environment:
   - GF_SECURITY_ADMIN_PASSWORD=admin123
 ```
 
-#### 3. 启动监控栈
+> **安全提示**：生产环境务必修改默认 `admin / admin123` 密码；`/metrics` 端点无需认证，请勿直接暴露到公网。
+
+#### 4. 启动监控栈
 
 ```bash
 cd monitor
-docker-compose up -d
+docker compose up -d
 ```
 
 这将启动 Prometheus、Grafana 和 Alertmanager。
 
-#### 4. 验证部署
+#### 5. 验证部署
 
-- **Prometheus**：打开 http://localhost:9090，进入 Status > Targets 确认所有 StoreFS 节点状态为 UP。
+- **Prometheus**：打开 http://localhost:9090，进入 Status > Targets 确认所有 StoreFS 节点状态为 UP，且 Labels 中包含 `node`。
+- **告警规则**：打开 http://localhost:9090/alerts，确认已加载 5 个规则组、10 条规则。若页面为空，检查 `./alerts:/etc/prometheus/alerts:ro` 是否已挂载。
 - **Grafana**：打开 http://localhost:3000，使用配置的凭据登录，导航到 Dashboards 即可找到预配置的 StoreFS 仪表盘。
 - **Alertmanager**：打开 http://localhost:9093 查看已触发的告警。
+- **热加载**：修改 `prometheus.yml` 或告警规则后，执行 `curl -X POST http://localhost:9090/-/reload`，再回到 `/alerts` 确认生效。
 
-#### 5. 停止监控栈
+#### 6. 停止监控栈
 
 ```bash
 cd monitor
-docker-compose down
+docker compose down
 ```
 
-如需同时删除持久数据卷：
+命名卷（`grafana-storage`、`alertmanager-data`、`prometheus-data`）默认保留。如需同时删除全部持久数据卷（包括 Prometheus 历史数据）：
 
 ```bash
-docker-compose down -v
+docker compose down -v
 ```
 
 ---
@@ -245,7 +298,7 @@ StoreFS 通过 `/metrics` 端点暴露以下类别的指标。除 Go 运行时�
 
 用于观察内部传输 I/O 缓冲区池（`node.internal_io_buffer_size`）。`sync.Pool` 不保证对象保留，因此池未命中/实际分配的增长是高并发下内存放大的观察信号。
 
-| Metric Name | Type | Description |
+| 指标名称 | 类型 | 描述 |
 |-------------|------|-------------|
 | `storefs_iobuf_get_bytes_total` | Counter | 累计借出的内部 I/O 缓冲区字节数 |
 | `storefs_iobuf_put_bytes_total` | Counter | 累计归还到池的内部 I/O 缓冲区字节数 |
@@ -275,6 +328,20 @@ StoreFS 通过 `/metrics` 端点暴露以下类别的指标。除 Go 运行时�
 | `storefs_upload_part_hot_bucket_2m` | Gauge | 近 2 分钟各桶 UploadPart 次数（Top 100） |
 | `storefs_multipart_complete_hot_bucket_2m` | Gauge | 近 2 分钟各桶 CompleteMultipartUpload 次数（Top 100） |
 
+### 3.13 指标解读与常见问题
+
+- **速率与处理中**：所有 `*_total` 计数器用 `increase(metric[$__rate_interval])` 或 `rate(...)` 计算速率；`start_total - complete_total` 表示当前处理中（in-flight）的请求数。如果某个 `Processing` 面板持续上升而不回落，说明请求在堆积或卡死，应优先排查。
+- **分片放大**：`storefs_write_fragment_start_total` / `storefs_read_fragment_start_total` 统计分片级读写。将分片计数与对象/分块计数对比，可以直观看到 EC（`k+m` 个分片）和分块上传（每个 `UploadPart` 也会写分片）带来的后端负载放大。
+- **I/O 缓冲池**：高并发下重点关注 `storefs_iobuf_pool_miss_total` 与 `storefs_iobuf_alloc_bytes_total` 的增长，并结合 `go_memory_used`、GC 指标评估内存放大；必要时调整 `node.internal_io_buffer_size`。
+- **热点桶**：热点桶指标由每个节点本地计算（2 分钟滑动窗口、5 秒槽、Top 100）。做全集群排名时先按节点/桶去重再求和：
+
+  ```promql
+  topk(10, sum by (bucket) (max by (node, bucket) (storefs_upload_hot_bucket_2m)))
+  ```
+
+- **重复序列与聚合**：修改抓取目标或节点地址后，Prometheus 在查询时间窗口内可能同时返回新旧 `instance` 序列，导致同一个 `node` 出现多条数据——仪表盘表现为多个 `instance="..."` 小字、磁盘条目翻倍、Disk Capacity 文字重叠等。预置大盘已统一按 `node`/`path`/`device`/`interface` 聚合（`max by (...)`），并使用简短图例（`{{node}}`、`{{path}}` 等）；如果历史残留序列影响集群汇总，建议清空 Prometheus 数据卷重新采集（见附录）。
+- **保护 `/metrics`**：该端点设计为无需鉴权；请通过内网/防火墙限制访问。
+
 ---
 
 ## 4. Grafana 仪表盘
@@ -289,24 +356,26 @@ StoreFS 提供两个预配置的 Grafana 仪表盘。当 Grafana 容器启动时
 
 **模板变量**：
 - `$node`（下拉菜单）：选择节点，自动从 `label_values(storefs_cpu_usage_percent, node)` 获取选项
-- `$path`、`$device`、`$interface`：根据所选节点自动填充（UI 中隐藏）
+- `$path`、`$device`、`$interface`：根据所选节点自动填充（UI 中隐藏；当前面板通过 `max by (...)` 按这些标签聚合）
+
+> **查询聚合说明**：为避免修改抓取目标后旧 `instance` 历史序列导致同一节点出现多条曲线（表现为多个 `instance` 小字、磁盘条目翻倍或 Disk Capacity 重叠），本仪表盘所有查询都按 `node` / `path` / `device` / `interface` 聚合（`max by (...)`），图例使用 `{{node}}`、`{{path}}`、`{{device}}`、`{{interface}}` 等短标签，不再使用 `__auto` 暴露 `instance`/`ip`。下表中省略号简写（如 `increase(...)`、`start_total - complete_total`）同样带 `max by (node)` 聚合。
 
 #### 概览行（默认展开）
 
 | 面板 | 类型 | 查询语句 | 描述 |
 |-------|------|-------|-------------|
-| CPU Usage | Gauge | `storefs_cpu_usage_percent{node="$node"}` | CPU 使用率（阈值：绿<70，橙<90，红≥90） |
-| Memory Usage | Gauge | `storefs_memory_usage_percent{node="$node"}` | 内存使用率（阈值：绿<70，橙<90，红≥90） |
-| Disk Usage | Bar Gauge | `storefs_disk_usage_percent{node="$node"}` | 各路径磁盘使用率（阈值：绿<80，橙<95，红≥95） |
-| Memory Total | Stat | `storefs_memory_total_bytes{node="$node"}` | 总物理内存（字节） |
-| Memory Used | Stat | `storefs_memory_used_bytes{node="$node"}` | 已用物理内存（字节） |
-| Disk Capacity | Stat | `storefs_disk_total_bytes{node="$node"}` | 磁盘总容量（字节） |
-| Host Uptime | Stat | `storefs_host_uptime_seconds{node="$node"}` | 系统启动时长（持续时长格式） |
-| Node Uptime | Stat | `storefs_node_uptime_seconds{node="$node"}` | StoreFS 进程运行时长（持续时长格式） |
-| Upload Object Count | Stat | `storefs_upload_object_start_total{node="$node"}` | 累积上传请求数 |
-| Download Object Count | Stat | `storefs_download_object_start_total{node="$node"}` | 累积下载请求数 |
-| Multipart Create Count | Stat | `storefs_create_multipart_start_total{node="$node"}` | 累积分块创建请求数 |
-| Multipart Complete Count | Stat | `storefs_complete_parts_start_total{node="$node"}` | 累积分块完成请求数 |
+| CPU Usage | Gauge | `max by (node) (storefs_cpu_usage_percent{node="$node"})` | CPU 使用率（阈值：绿<70，橙<90，红≥90） |
+| Memory Usage | Gauge | `max by (node) (storefs_memory_usage_percent{node="$node"})` | 内存使用率（阈值：绿<70，橙<90，红≥90） |
+| Disk Usage | Bar Gauge | `max by (path) (storefs_disk_usage_percent{node="$node"})` | 各路径磁盘使用率（阈值：绿<80，橙<95，红≥95） |
+| Memory Total | Stat | `max by (node) (storefs_memory_total_bytes{node="$node"})` | 总物理内存（字节） |
+| Memory Used | Stat | `max by (node) (storefs_memory_used_bytes{node="$node"})` | 已用物理内存（字节） |
+| Disk Capacity | Stat | `max by (path) (storefs_disk_total_bytes{node="$node"})` | 磁盘总容量（字节） |
+| Host Uptime | Stat | `max by (node) (storefs_host_uptime_seconds{node="$node"})` | 系统启动时长（持续时长格式） |
+| Node Uptime | Stat | `max by (node) (storefs_node_uptime_seconds{node="$node"})` | StoreFS 进程运行时长（持续时长格式） |
+| Upload Object Count | Stat | `max by (node) (storefs_upload_object_start_total{node="$node"})` | 累积上传请求数 |
+| Download Object Count | Stat | `max by (node) (storefs_download_object_start_total{node="$node"})` | 累积下载请求数 |
+| Multipart Create Count | Stat | `max by (node) (storefs_create_multipart_start_total{node="$node"})` | 累积分块创建请求数 |
+| Multipart Complete Count | Stat | `max by (node) (storefs_complete_parts_start_total{node="$node"})` | 累积分块完成请求数 |
 
 <!-- TODO: 插入概览行截图 -->
 
@@ -314,14 +383,14 @@ StoreFS 提供两个预配置的 Grafana 仪表盘。当 Grafana 容器启动时
 
 | 面板 | 类型 | 查询语句 | 描述 |
 |-------|------|-------|-------------|
-| Upload Object Request Count | Stat | `increase(storefs_upload_object_start_total{node="$node"}[$__rate_interval])` | 上传请求速率 |
-| Upload Object Complete Count | Stat | `increase(storefs_upload_object_complete_total{node="$node"}[$__rate_interval])` | 上传完成速率 |
-| Upload Object Processing Count | Stat | `storefs_upload_object_start_total{node="$node"} - storefs_upload_object_complete_total{node="$node"}` | 当前处理中的上传数 |
-| Download Object Request Count | Stat | `increase(storefs_download_object_start_total{node="$node"}[$__rate_interval])` | 下载请求速率 |
-| Download Object Complete Count | Stat | `increase(storefs_download_object_complete_total{node="$node"}[$__rate_interval])` | 下载完成速率 |
-| Download Object Processing Count | Stat | `storefs_download_object_start_total{node="$node"} - storefs_download_object_complete_total{node="$node"}` | 当前处理中的下载数 |
-| Upload Object | Time Series | `increase(...start_total[$__rate_interval])`、`increase(...complete_total[$__rate_interval])`、`start_total - complete_total` | 上传趋势 |
-| Download Object | Time Series | `increase(...start_total[$__rate_interval])`、`increase(...complete_total[$__rate_interval])`、`start_total - complete_total` | 下载趋势 |
+| Upload Object Request Count | Stat | `max by (node) (increase(storefs_upload_object_start_total{node="$node"}[$__rate_interval]))` | 上传请求速率 |
+| Upload Object Complete Count | Stat | `max by (node) (increase(storefs_upload_object_complete_total{node="$node"}[$__rate_interval]))` | 上传完成速率 |
+| Upload Object Processing Count | Stat | `max by (node) (storefs_upload_object_start_total{node="$node"}) - max by (node) (storefs_upload_object_complete_total{node="$node"})` | 当前处理中的上传数 |
+| Download Object Request Count | Stat | `max by (node) (increase(storefs_download_object_start_total{node="$node"}[$__rate_interval]))` | 下载请求速率 |
+| Download Object Complete Count | Stat | `max by (node) (increase(storefs_download_object_complete_total{node="$node"}[$__rate_interval]))` | 下载完成速率 |
+| Download Object Processing Count | Stat | `max by (node) (storefs_download_object_start_total{node="$node"}) - max by (node) (storefs_download_object_complete_total{node="$node"})` | 当前处理中的下载数 |
+| Upload Object | Time Series | `max by (node) (increase(...start_total[$__rate_interval]))`、`max by (node) (increase(...complete_total[$__rate_interval]))`、`max by (node) (start_total) - max by (node) (complete_total)` | 上传趋势 |
+| Download Object | Time Series | `max by (node) (increase(...start_total[$__rate_interval]))`、`max by (node) (increase(...complete_total[$__rate_interval]))`、`max by (node) (start_total) - max by (node) (complete_total)` | 下载趋势 |
 
 <!-- TODO: 插入对象任务行截图 -->
 
@@ -337,9 +406,9 @@ StoreFS 提供两个预配置的 Grafana 仪表盘。当 Grafana 容器启动时
 | Abort Multipart | Time Series | AbortMultipart 请求速率、完成速率、处理中的数量 |
 
 每个时间序列面板显示 3 条线：
-- `increase(storefs_<操作>_start_total{node="$node"}[$__rate_interval])`
-- `increase(storefs_<操作>_complete_total{node="$node"}[$__rate_interval])`
-- `storefs_<操作>_start_total{node="$node"} - storefs_<操作>_complete_total{node="$node"}`（处理中）
+- `max by (node) (increase(storefs_<操作>_start_total{node="$node"}[$__rate_interval]))`
+- `max by (node) (increase(storefs_<操作>_complete_total{node="$node"}[$__rate_interval]))`
+- `max by (node) (storefs_<操作>_start_total{node="$node"}) - max by (node) (storefs_<操作>_complete_total{node="$node"})`（处理中）
 
 <!-- TODO: 插入分块任务行截图 -->
 
@@ -362,10 +431,10 @@ StoreFS 提供两个预配置的 Grafana 仪表盘。当 Grafana 容器启动时
 
 | 面板 | 类型 | 查询语句 | 描述 |
 |-------|------|-------|-------------|
-| Top20 Hot Buckets (Object Upload) | Table | `topk(20, storefs_upload_hot_bucket_2m{node="$node"})` | 近 2 分钟上传热点桶 Top 20 |
-| Top20 Hot Buckets (Object Download) | Table | `topk(20, storefs_download_hot_bucket_2m{node="$node"})` | 近 2 分钟下载热点桶 Top 20 |
-| Top20 Hot Buckets (Upload Part) | Table | `topk(20, storefs_upload_part_hot_bucket_2m{node="$node"})` | 近 2 分钟 UploadPart 热点桶 Top 20 |
-| Top20 Hot Buckets (Multipart Complete) | Table | `topk(20, storefs_multipart_complete_hot_bucket_2m{node="$node"})` | 近 2 分钟 CompleteMultipart 热点桶 Top 20 |
+| Top20 Hot Buckets (Object Upload) | Table | `topk(20, max by (bucket) (storefs_upload_hot_bucket_2m{node="$node"}))` | 近 2 分钟上传热点桶 Top 20 |
+| Top20 Hot Buckets (Object Download) | Table | `topk(20, max by (bucket) (storefs_download_hot_bucket_2m{node="$node"}))` | 近 2 分钟下载热点桶 Top 20 |
+| Top20 Hot Buckets (Upload Part) | Table | `topk(20, max by (bucket) (storefs_upload_part_hot_bucket_2m{node="$node"}))` | 近 2 分钟 UploadPart 热点桶 Top 20 |
+| Top20 Hot Buckets (Multipart Complete) | Table | `topk(20, max by (bucket) (storefs_multipart_complete_hot_bucket_2m{node="$node"}))` | 近 2 分钟 CompleteMultipart 热点桶 Top 20 |
 
 <!-- TODO: 插入桶任务行截图 -->
 
@@ -375,21 +444,21 @@ Stat 面板（即时值）：
 
 | 面板 | 查询语句 | 单位 |
 |-------|-------|------|
-| GC Cycles | `go_memory_gc_cycles_count{node="$node"}` | short（次数） |
-| GC Pause Duration | `go_memory_gc_pause_duration{node="$node"}` | 秒 |
-| GC CPU Fraction | `go_memstats_gc_cpu_fraction{node="$node"}` | percentunit（0-1） |
-| Goroutines | `go_goroutines{node="$node"}` | short（数量） |
-| Go Memory Used | `go_memory_used{node="$node"}` | 字节 |
+| GC Cycles | `max by (node) (go_memory_gc_cycles_count{node="$node"})` | short（次数） |
+| GC Pause Duration | `max by (node) (go_memory_gc_pause_duration{node="$node"})` | 秒 |
+| GC CPU Fraction | `max by (node) (go_memstats_gc_cpu_fraction{node="$node"})` | percentunit（0-1） |
+| Goroutines | `max by (node) (go_goroutines{node="$node"})` | short（数量） |
+| Go Memory Used | `max by (node) (go_memory_used{node="$node"})` | 字节 |
 
 时间序列面板（历史趋势）：
 
 | 面板 | 查询语句 | 单位 |
 |-------|-------|------|
-| GC Cycles Rate | `rate(go_memory_gc_cycles_count{node="$node"}[1m])` | ops（每秒次数） |
-| GC Pause Duration | `go_memory_gc_pause_duration{node="$node"}` | 秒 |
-| GC CPU Fraction | `go_memstats_gc_cpu_fraction{node="$node"}` | percentunit |
-| Goroutines | `go_goroutines{node="$node"}` | short（数量） |
-| Go Memory Used | `go_memory_used{node="$node"}` | 字节 |
+| GC Cycles Rate | `max by (node) (rate(go_memory_gc_cycles_count{node="$node"}[1m]))` | ops（每秒次数） |
+| GC Pause Duration | `max by (node) (go_memory_gc_pause_duration{node="$node"})` | 秒 |
+| GC CPU Fraction | `max by (node) (go_memstats_gc_cpu_fraction{node="$node"})` | percentunit |
+| Goroutines | `max by (node) (go_goroutines{node="$node"})` | short（数量） |
+| Go Memory Used | `max by (node) (go_memory_used{node="$node"})` | 字节 |
 
 <!-- TODO: 插入 GC 行（展开后）截图 -->
 
@@ -397,8 +466,8 @@ Stat 面板（即时值）：
 
 | 面板 | 类型 | 查询语句 | 单位 |
 |-------|------|-------|------|
-| CPU Usage | Time Series | `storefs_cpu_usage_percent{node="$node"}` | 百分比 |
-| Memory | Time Series | `storefs_memory_total_bytes{node="$node"}`（总计）、`storefs_memory_used_bytes{node="$node"}`（已用） | 字节 |
+| CPU Usage | Time Series | `max by (node) (storefs_cpu_usage_percent{node="$node"})` | 百分比 |
+| Memory | Time Series | `max by (node) (storefs_memory_total_bytes{node="$node"})`（总计）、`max by (node) (storefs_memory_used_bytes{node="$node"})`（已用） | 字节 |
 
 <!-- TODO: 插入 CPU & Memory 行截图 -->
 
@@ -406,9 +475,9 @@ Stat 面板（即时值）：
 
 | 面板 | 类型 | 查询语句 | 单位 |
 |-------|------|---------|------|
-| Disk Usage % | Time Series | `storefs_disk_usage_percent{node="$node"}` 图例=`{{path}}` | 百分比 |
-| Disk Throughput | Time Series | `rate(storefs_disk_read_bytes_total{node="$node"}[$__rate_interval])` 读取、`rate(storefs_disk_write_bytes_total{node="$node"}[$__rate_interval])` 写入 | Bps |
-| Disk IOPS | Time Series | `rate(storefs_disk_reads_completed_total{node="$node"}[$__rate_interval])` 读取、`rate(storefs_disk_writes_completed_total{node="$node"}[$__rate_interval])` 写入 | iops |
+| Disk Usage % | Time Series | `max by (path) (storefs_disk_usage_percent{node="$node"})` 图例=`{{path}}` | 百分比 |
+| Disk Throughput | Time Series | `max by (device) (rate(storefs_disk_read_bytes_total{node="$node"}[$__rate_interval]))` 读取、`max by (device) (rate(storefs_disk_write_bytes_total{node="$node"}[$__rate_interval]))` 写入 | Bps |
+| Disk IOPS | Time Series | `max by (device) (rate(storefs_disk_reads_completed_total{node="$node"}[$__rate_interval]))` 读取、`max by (device) (rate(storefs_disk_writes_completed_total{node="$node"}[$__rate_interval]))` 写入 | iops |
 
 <!-- TODO: 插入磁盘行截图 -->
 
@@ -416,8 +485,8 @@ Stat 面板（即时值）：
 
 | 面板 | 类型 | 查询语句 | 单位 |
 |-------|------|---------|------|
-| Network Traffic (bits) | Time Series | `rate(storefs_network_receive_bytes_total{node="$node"}[$__rate_interval]) * 8` 接收、`rate(storefs_network_transmit_bytes_total{node="$node"}[$__rate_interval]) * 8` 发送 | bps |
-| Network Packets | Time Series | `rate(storefs_network_receive_packets_total{node="$node"}[$__rate_interval])` 接收、`rate(storefs_network_transmit_packets_total{node="$node"}[$__rate_interval])` 发送 | pps |
+| Network Traffic (bits) | Time Series | `max by (interface) (rate(storefs_network_receive_bytes_total{node="$node"}[$__rate_interval])) * 8` 接收、`max by (interface) (rate(storefs_network_transmit_bytes_total{node="$node"}[$__rate_interval])) * 8` 发送 | bps |
+| Network Packets | Time Series | `max by (interface) (rate(storefs_network_receive_packets_total{node="$node"}[$__rate_interval]))` 接收、`max by (interface) (rate(storefs_network_transmit_packets_total{node="$node"}[$__rate_interval]))` 发送 | pps |
 
 <!-- TODO: 插入网络行截图 -->
 
@@ -425,13 +494,15 @@ Stat 面板（即时值）：
 
 **用途**：跨所有节点的集群级汇总视图。显示聚合的操作计数和资源使用情况。
 
-**默认时间范围**：最近 30 分钟
+**刷新频率**：每 10s | **默认时间范围**：最近 30 分钟
+
+> **聚合说明**：汇总查询先按节点聚合并去重（`sum(max by (node) (...))`）；热点桶先按 `(node, bucket)` 取最大值再按桶求和。集群资源曲线（Free Disk / CPU / Memory by Node）按节点独立绘制，**不堆叠**（`stacking: none`）。
 
 #### 集群概览行
 
 | 面板 | 类型 | 查询语句 | 描述 |
 |-------|------|-------|-------------|
-| Node Uptime | Stat | `storefs_node_uptime_seconds{}` 图例=`{{node}}` | 每个节点的运行时长（持续时长格式） |
+| Node Uptime | Stat | `max by (node) (storefs_node_uptime_seconds{})` 图例=`{{node}}` | 每个节点的运行时长（持续时长格式） |
 
 <!-- TODO: 插入截图 -->
 
@@ -441,12 +512,12 @@ Stat 面板（6 个）：
 
 | 面板 | 查询语句 | 描述 |
 |-------|-------|-------------|
-| Total Upload Request | `sum(increase(storefs_upload_object_start_total{}[$__rate_interval]))` | 上传请求速率汇总 |
-| Total Upload Complete | `sum(increase(storefs_upload_object_complete_total{}[$__rate_interval]))` | 上传完成速率汇总 |
-| Total Upload Processing | `sum(storefs_upload_object_start_total{}) - sum(storefs_upload_object_complete_total{})` | 当前处理中的上传数汇总 |
-| Total Download Request | `sum(increase(storefs_download_object_start_total{}[$__rate_interval]))` | 下载请求速率汇总 |
-| Total Download Complete | `sum(increase(storefs_download_object_complete_total{}[$__rate_interval]))` | 下载完成速率汇总 |
-| Total Download Processing | `sum(storefs_download_object_start_total{}) - sum(storefs_download_object_complete_total{})` | 当前处理中的下载数汇总 |
+| Total Upload Request | `sum(max by (node) (increase(storefs_upload_object_start_total{}[$__rate_interval])))` | 上传请求速率汇总 |
+| Total Upload Complete | `sum(max by (node) (increase(storefs_upload_object_complete_total{}[$__rate_interval])))` | 上传完成速率汇总 |
+| Total Upload Processing | `sum(max by (node) (storefs_upload_object_start_total{})) - sum(max by (node) (storefs_upload_object_complete_total{}))` | 当前处理中的上传数汇总 |
+| Total Download Request | `sum(max by (node) (increase(storefs_download_object_start_total{}[$__rate_interval])))` | 下载请求速率汇总 |
+| Total Download Complete | `sum(max by (node) (increase(storefs_download_object_complete_total{}[$__rate_interval])))` | 下载完成速率汇总 |
+| Total Download Processing | `sum(max by (node) (storefs_download_object_start_total{})) - sum(max by (node) (storefs_download_object_complete_total{}))` | 当前处理中的下载数汇总 |
 
 时间序列面板（1 个）：
 
@@ -462,18 +533,18 @@ Stat 面板（12 个）：
 
 | 面板 | 查询语句 |
 |-------|-------|
-| Total CreateMultipart Request | `sum(increase(storefs_create_multipart_start_total{}[$__rate_interval]))` |
-| Total CreateMultipart Complete | `sum(increase(storefs_create_multipart_complete_total{}[$__rate_interval]))` |
-| Total CreateMultipart Processing | `sum(storefs_create_multipart_start_total{}) - sum(storefs_create_multipart_complete_total{})` |
-| Total UploadPart Request | `sum(increase(storefs_upload_part_start_total{}[$__rate_interval]))` |
-| Total UploadPart Complete | `sum(increase(storefs_upload_part_complete_total{}[$__rate_interval]))` |
-| Total UploadPart Processing | `sum(storefs_upload_part_start_total{}) - sum(storefs_upload_part_complete_total{})` |
-| Total CompleteParts Request | `sum(increase(storefs_complete_parts_start_total{}[$__rate_interval]))` |
-| Total CompleteParts Complete | `sum(increase(storefs_complete_parts_complete_total{}[$__rate_interval]))` |
-| Total CompleteParts Processing | `sum(storefs_complete_parts_start_total{}) - sum(storefs_complete_parts_complete_total{})` |
-| Total AbortMultipart Request | `sum(increase(storefs_abort_multipart_start_total{}[$__rate_interval]))` |
-| Total AbortMultipart Complete | `sum(increase(storefs_abort_multipart_complete_total{}[$__rate_interval]))` |
-| Total AbortMultipart Processing | `sum(storefs_abort_multipart_start_total{}) - sum(storefs_abort_multipart_complete_total{})` |
+| Total CreateMultipart Request | `sum(max by (node) (increase(storefs_create_multipart_start_total{}[$__rate_interval])))` |
+| Total CreateMultipart Complete | `sum(max by (node) (increase(storefs_create_multipart_complete_total{}[$__rate_interval])))` |
+| Total CreateMultipart Processing | `sum(max by (node) (storefs_create_multipart_start_total{})) - sum(max by (node) (storefs_create_multipart_complete_total{}))` |
+| Total UploadPart Request | `sum(max by (node) (increase(storefs_upload_part_start_total{}[$__rate_interval])))` |
+| Total UploadPart Complete | `sum(max by (node) (increase(storefs_upload_part_complete_total{}[$__rate_interval])))` |
+| Total UploadPart Processing | `sum(max by (node) (storefs_upload_part_start_total{})) - sum(max by (node) (storefs_upload_part_complete_total{}))` |
+| Total CompleteParts Request | `sum(max by (node) (increase(storefs_complete_parts_start_total{}[$__rate_interval])))` |
+| Total CompleteParts Complete | `sum(max by (node) (increase(storefs_complete_parts_complete_total{}[$__rate_interval])))` |
+| Total CompleteParts Processing | `sum(max by (node) (storefs_complete_parts_start_total{})) - sum(max by (node) (storefs_complete_parts_complete_total{}))` |
+| Total AbortMultipart Request | `sum(max by (node) (increase(storefs_abort_multipart_start_total{}[$__rate_interval])))` |
+| Total AbortMultipart Complete | `sum(max by (node) (increase(storefs_abort_multipart_complete_total{}[$__rate_interval])))` |
+| Total AbortMultipart Processing | `sum(max by (node) (storefs_abort_multipart_start_total{})) - sum(max by (node) (storefs_abort_multipart_complete_total{}))` |
 
 时间序列面板（1 个）：
 
@@ -489,12 +560,12 @@ Stat 面板（6 个）：
 
 | 面板 | 查询语句 |
 |-------|-------|
-| Total Fragment Write Request | `sum(increase(storefs_write_fragment_start_total{}[$__rate_interval]))` |
-| Total Fragment Write Complete | `sum(increase(storefs_write_fragment_complete_total{}[$__rate_interval]))` |
-| Total Fragment Write Processing | `sum(storefs_write_fragment_start_total{}) - sum(storefs_write_fragment_complete_total{})` |
-| Total Fragment Read Request | `sum(increase(storefs_read_fragment_start_total{}[$__rate_interval]))` |
-| Total Fragment Read Complete | `sum(increase(storefs_read_fragment_complete_total{}[$__rate_interval]))` |
-| Total Fragment Read Processing | `sum(storefs_read_fragment_start_total{}) - sum(storefs_read_fragment_complete_total{})` |
+| Total Fragment Write Request | `sum(max by (node) (increase(storefs_write_fragment_start_total{}[$__rate_interval])))` |
+| Total Fragment Write Complete | `sum(max by (node) (increase(storefs_write_fragment_complete_total{}[$__rate_interval])))` |
+| Total Fragment Write Processing | `sum(max by (node) (storefs_write_fragment_start_total{})) - sum(max by (node) (storefs_write_fragment_complete_total{}))` |
+| Total Fragment Read Request | `sum(max by (node) (increase(storefs_read_fragment_start_total{}[$__rate_interval])))` |
+| Total Fragment Read Complete | `sum(max by (node) (increase(storefs_read_fragment_complete_total{}[$__rate_interval])))` |
+| Total Fragment Read Processing | `sum(max by (node) (storefs_read_fragment_start_total{})) - sum(max by (node) (storefs_read_fragment_complete_total{}))` |
 
 时间序列面板（1 个）：
 
@@ -508,10 +579,10 @@ Stat 面板（6 个）：
 
 | 面板 | 类型 | 查询语句 |
 |-------|------|-------|
-| Top 10 Hot Buckets (Upload, All Nodes) | Table | `topk(10, sum by (bucket) (storefs_upload_hot_bucket_2m))` |
-| Top 10 Hot Buckets (Download, All Nodes) | Table | `topk(10, sum by (bucket) (storefs_download_hot_bucket_2m))` |
-| Top 10 Hot Buckets (Upload Part, All Nodes) | Table | `topk(10, sum by (bucket) (storefs_upload_part_hot_bucket_2m))` |
-| Top 10 Hot Buckets (Multipart Complete, All Nodes) | Table | `topk(10, sum by (bucket) (storefs_multipart_complete_hot_bucket_2m))` |
+| Top 10 Hot Buckets (Upload, All Nodes) | Table | `topk(10, sum by (bucket) (max by (node, bucket) (storefs_upload_hot_bucket_2m)))` |
+| Top 10 Hot Buckets (Download, All Nodes) | Table | `topk(10, sum by (bucket) (max by (node, bucket) (storefs_download_hot_bucket_2m)))` |
+| Top 10 Hot Buckets (Upload Part, All Nodes) | Table | `topk(10, sum by (bucket) (max by (node, bucket) (storefs_upload_part_hot_bucket_2m)))` |
+| Top 10 Hot Buckets (Multipart Complete, All Nodes) | Table | `topk(10, sum by (bucket) (max by (node, bucket) (storefs_multipart_complete_hot_bucket_2m)))` |
 
 <!-- TODO: 插入截图 -->
 
@@ -536,7 +607,7 @@ Stat 面板（6 个）：
 | 告警名称 | 条件 | 持续时间 | 严重级别 | 描述 |
 |------------|-----------|-----|----------|-------------|
 | `StoreFSNodeDown` | `up{job="storefs-metrics"} == 0` | 1分钟 | critical | Prometheus 无法访问节点 |
-| `StoreFSNodeRestarted` | `storefs_node_uptime_seconds < 60` | 1分钟 | critical | 节点进程刚重启（< 60秒前） |
+| `StoreFSNodeRestarted` | `storefs_node_uptime_seconds < 60` | 0s | critical | 节点进程刚重启（< 60秒前）；首次抓取即触发，60 秒后自动恢复 |
 | `StoreFSDiskUsageWarning` | `storefs_disk_usage_percent > 75` | 2分钟 | warning | 磁盘使用率超过 75% |
 | `StoreFSDiskUsageCritical` | `storefs_disk_usage_percent > 90` | 1分钟 | critical | 磁盘使用率超过 90% |
 | `StoreFSHighCPUUsage` | `storefs_cpu_usage_percent > 80` | 5分钟 | warning | CPU 使用率超过 80% 持续 > 5分钟 |
@@ -545,6 +616,11 @@ Stat 面板（6 个）：
 | `StoreFSHighMemoryUsageCritical` | `storefs_memory_usage_percent > 93` | 1分钟 | critical | 内存使用率超过 93% |
 | `StoreFSGoroutineWarning` | `go_goroutines > 20000` | 2分钟 | warning | goroutine 数量超过 20000 |
 | `StoreFSGoroutineCritical` | `go_goroutines > 50000` | 1分钟 | critical | goroutine 数量超过 50000 |
+
+> **告警规则说明**
+> - `StoreFSNodeDown` 依赖 `up` 指标上的 `node` 标签：请在 `prometheus.yml` 为每个抓取目标配置 `node` 标签并设置 `honor_labels: true`，否则告警摘要中的节点名为空且无法按 `node` 分组。
+> - `StoreFSNodeRestarted` 使用 `for: 0s`：`uptime < 60` 最多只能持续 60 秒，原 `for: 1m` 永远无法触发；现在节点重启后的首次抓取立即告警，60 秒后自动恢复。
+> - 磁盘使用率规则按 `path` 维度评估（每个节点每个磁盘路径一条告警）；如果希望每节点只报一条，可在表达式中使用 `max by (node) (storefs_disk_usage_percent)` 并去掉注解里的 `path`。
 
 ### 5.2 Alertmanager 配置
 
@@ -588,7 +664,7 @@ route:
       continue: false
 ```
 
-4. 重启 Alertmanager：`docker-compose restart alertmanager`
+4. 重启 Alertmanager：`docker compose restart alertmanager`
 
 #### 启用邮件通知
 
@@ -641,7 +717,7 @@ receivers:
 
 ## 附录：常见操作
 
-### 检查指标是否正常工作
+### 检查指标与规则是否正常工作
 
 ```bash
 # 直接查询 StoreFS 节点的指标端点
@@ -649,17 +725,60 @@ curl http://<节点IP>:<节点端口>/metrics | head -20
 
 # 查询 Prometheus 特定指标
 curl 'http://localhost:9090/api/v1/query?query=storefs_node_uptime_seconds'
+
+# 确认告警规则已加载（应为 5 个组、10 条规则）
+curl -s http://localhost:9090/api/v1/rules
+```
+
+### 热加载 Prometheus 配置与规则
+
+compose 中已开启 `--web.enable-lifecycle`，修改 `prometheus.yml` 或 `alerts/storefs_alerts.yml` 后无需重启容器：
+
+```bash
+curl -X POST http://localhost:9090/-/reload
+# 或者重启 Prometheus
+docker compose restart prometheus
 ```
 
 ### 新增节点到监控
 
-1. 编辑 `prometheus.yml`，在 `static_configs.targets` 中添加新节点地址
-2. 重启 Prometheus：`docker-compose restart prometheus`
+1. 编辑 `prometheus.yml`，为新节点新增一个独立的 `static_configs` 条目，配置地址并打上 `node` 标签（保持 `honor_labels: true`）：
+
+```yaml
+      - targets: ["<主机4>:7949"]
+        labels:
+          app: "storefs"
+          node: "node4"
+```
+
+2. 热加载 Prometheus：`curl -X POST http://localhost:9090/-/reload`
+3. 打开 http://localhost:9090/targets 确认新目标 UP 且 Labels 中包含新的 `node` 值；Grafana 的 `Node` 变量会自动出现新节点。
 
 ### 自定义告警阈值
 
-编辑 `monitor/alerts/storefs_alerts.yml`，修改规则中的阈值和持续时间，然后重启 Prometheus：
+编辑 `monitor/alerts/storefs_alerts.yml`，修改规则中的阈值或持续时间，然后热加载：
 
 ```bash
-docker-compose restart prometheus
+curl -X POST http://localhost:9090/-/reload
+# 验证规则已加载：应返回 5 个组、10 条规则
+curl -s http://localhost:9090/api/v1/rules
 ```
+
+### 排查告警不生效
+
+1. 检查规则是否加载：`curl -s http://localhost:9090/api/v1/rules`；如果 `groups` 为空，检查 `docker-compose.yml` 是否挂载了 `./alerts:/etc/prometheus/alerts:ro`，以及容器内文件是否存在：`docker exec prometheus ls /etc/prometheus/alerts`。
+2. 检查目标 `up`：打开 http://localhost:9090/targets，确认节点状态为 UP 且 Labels 带 `node`。
+3. 检查 Alertmanager 是否收到告警：打开 http://localhost:9093/#/alerts；默认接收器为 `default-noop`，只展示不发送外部通知。
+
+### 清空 Prometheus 历史数据
+
+如测试环境切换过抓取目标导致旧 `instance` 序列残留，或需要重新开始采集：
+
+```bash
+cd monitor
+docker compose down
+docker volume rm monitor_prometheus-data   # 卷名按实际项目名前缀确认
+docker compose up -d
+```
+
+> 注意：`docker compose down -v` 也会删除 `grafana-storage`、`alertmanager-data` 等全部命名卷，请按需使用。

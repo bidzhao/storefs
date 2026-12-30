@@ -1,6 +1,6 @@
 services:
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     container_name: alertmanager
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml
@@ -14,12 +14,16 @@ services:
     restart: unless-stopped
 
   prometheus:
-    image: prom/prometheus:v3.5.4
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./alerts:/etc/prometheus/alerts:ro
+      - prometheus-data:/prometheus
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
     ports:
       - "9090:9090"
     extra_hosts:
@@ -27,7 +31,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:13.1.0
+    image: grafana/grafana:13.4.1
     container_name: grafana
     ports:
       - "3000:3000"
@@ -44,3 +48,4 @@ services:
 volumes:
   grafana-storage:
   alertmanager-data:
+  prometheus-data:

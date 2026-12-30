@@ -51,7 +51,7 @@ The MCP server is a lightweight Node.js process that acts as a bridge:
 ### Prerequisites
 
 - **Node.js >= 18**
-- **StoreFS v0.6.8 or above**
+- **StoreFS v0.6.9 or above**
 - A running StoreFS cluster (one or more nodes)
 - Admin credentials for the cluster
 
